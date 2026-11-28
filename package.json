@@ -1,0 +1,27 @@
+{
+  "name": "reclastmem",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first memory system for AI coding agents.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node app/server/index.js",
+    "dev": "node --watch app/server/index.js",
+    "test": "node --test",
+    "lint": "eslint .",
+    "manifest": "node scripts/build-manifest.js",
+    "health": "node scripts/health-check.js",
+    "selftest": "node scripts/selftest.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0"
+  }
+}

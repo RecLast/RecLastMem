@@ -1,0 +1,85 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { writeManifest } from './manifest.js';
+
+const GIT_AUTHOR = ['-c', 'user.name=RecLastMem', '-c', 'user.email=memory@reclastmem.local'];
+
+export function isGitAvailable() {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function git(cwd, args) {
+  execFileSync('git', [...GIT_AUTHOR, ...args], { cwd, stdio: 'ignore' });
+}
+
+function initRepository(root) {
+  const gitDir = path.join(root, '.git');
+  if (fs.existsSync(gitDir)) {
+    return false;
+  }
+  git(root, ['init', '-b', 'main']);
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-m', 'chore(memory): initialize from RecLastMem base']);
+  return true;
+}
+
+function ensureDirectories(root) {
+  fs.mkdirSync(path.join(root, 'inbox', 'processing'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'proposals'), { recursive: true });
+}
+
+function ensureSettings(root) {
+  const settingsPath = path.join(root, 'system', 'settings.json');
+  const examplePath = path.join(root, 'system', 'settings.example.json');
+  if (fs.existsSync(settingsPath) || !fs.existsSync(examplePath)) {
+    return false;
+  }
+  fs.copyFileSync(examplePath, settingsPath);
+  return true;
+}
+
+/**
+ * Creates the memory root from base/ on first run and repairs missing pieces
+ * on later runs. Idempotent: running it twice changes nothing the second time.
+ */
+export async function ensureMemoryRoot({ root, baseDir, logger } = {}) {
+  if (!root) {
+    throw new Error('memory root is required');
+  }
+  if (!baseDir || !fs.existsSync(baseDir)) {
+    throw new Error(`base template not found: ${baseDir}`);
+  }
+
+  const created = !fs.existsSync(root);
+
+  if (created) {
+    fs.mkdirSync(path.dirname(root), { recursive: true });
+    fs.cpSync(baseDir, root, { recursive: true });
+    logger?.info(`memory root created at ${root}`);
+  }
+
+  ensureDirectories(root);
+  const settingsCreated = ensureSettings(root);
+  const manifest = await writeManifest(root);
+
+  let gitInitialized = false;
+  if (isGitAvailable()) {
+    gitInitialized = initRepository(root);
+  } else if (logger) {
+    logger.warn('git is not installed; memory backup is disabled until it is');
+  }
+
+  return {
+    root,
+    created,
+    settingsCreated,
+    gitInitialized,
+    manifest,
+  };
+}

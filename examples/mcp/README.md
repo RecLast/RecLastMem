@@ -15,7 +15,7 @@ The port comes from `%APPDATA%\RecLastMem\config.json`. The service must be runn
 | OpenCode | Streamable HTTP | `opencode.jsonc` (`mcp.servers`) or `opencode mcp add --url` |
 | Codex CLI / IDE | Streamable HTTP | `~/.codex/config.toml` (`[mcp_servers.reclastmem]`) |
 | Claude Code | Streamable HTTP | `claude mcp add`, or project `.mcp.json` |
-| Antigravity | Streamable HTTP | IDE MCP settings (see `antigravity.md`) |
+| Antigravity | Streamable HTTP | `~/.gemini/config/mcp_config.json` or workspace `.agents/mcp_config.json` (see `antigravity.md`) |
 
 If a client only supports stdio, wrap the local server instead:
 

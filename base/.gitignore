@@ -1,6 +1,7 @@
 # Temporary memory. Never backed up.
 inbox/
 proposals/
+.distill.lock
 
 # Temp and OS files
 *.tmp

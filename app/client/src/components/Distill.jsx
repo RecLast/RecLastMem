@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-
-function changeTitle(change) {
-  return `${change.action} → ${change.target}`;
-}
+import { Section } from './ui.jsx';
 
 export default function Distill({ t, notify, onApplied }) {
   const [status, setStatus] = useState(null);
@@ -22,8 +19,7 @@ export default function Distill({ t, notify, onApplied }) {
         continue;
       }
       try {
-        const detail = await api.batch(item.batch);
-        loaded[item.batch] = detail;
+        loaded[item.batch] = await api.batch(item.batch);
       } catch {
         // A batch without a readable proposal is shown as empty.
       }
@@ -76,7 +72,6 @@ export default function Distill({ t, notify, onApplied }) {
     setBusy(true);
     try {
       await api.cancelBatch(batch);
-      notify(t('cancel'), 'info');
       await refresh();
     } catch (error) {
       notify(error.message, 'error');
@@ -85,22 +80,43 @@ export default function Distill({ t, notify, onApplied }) {
     }
   }
 
+  const pendingCount = status?.pendingDays?.length ?? 0;
+  const batchCount = status?.batches?.length ?? 0;
+
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn btn-primary" onClick={start} disabled={busy}>
-          {t('distillStart')}
-        </button>
-        <span className="muted text-xs">
-          {t('pendingDays')}: {status?.pendingDays?.length ?? 0} · {t('batches')}:{' '}
-          {status?.batches?.length ?? 0}
-        </span>
+    <div className="space-y-4">
+      <div className="card">
+        <Section
+          title={t('distill')}
+          description="Freeze today's notes into a batch, let an agent propose permanent changes, then review and apply."
+          actions={
+            <button type="button" className="btn btn-primary" onClick={start} disabled={busy}>
+              {t('distillStart')}
+            </button>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="badge">
+              {t('pendingDays')}: {pendingCount}
+            </span>
+            <span className="badge">
+              {t('batches')}: {batchCount}
+            </span>
+          </div>
+        </Section>
       </div>
 
       {prompt && (
-        <div className="panel rounded-lg border p-3">
-          <p className="muted mb-2 text-xs">{t('distillPrompt')}</p>
-          <textarea className="textarea h-24" readOnly value={prompt} />
+        <div className="card">
+          <Section title={t('distillPrompt')}>
+            <textarea className="textarea h-24" readOnly value={prompt} />
+          </Section>
+        </div>
+      )}
+
+      {batchCount === 0 && (
+        <div className="card p-8 text-center">
+          <p className="muted text-[12.5px]">{t('noPending')}</p>
         </div>
       )}
 
@@ -109,11 +125,14 @@ export default function Distill({ t, notify, onApplied }) {
         const changes = detail?.proposal?.changes ?? [];
 
         return (
-          <section key={item.batch} className="panel rounded-lg border p-3">
-            <header className="mb-3 flex items-center gap-2">
-              <strong className="font-mono text-sm">{item.batch}</strong>
+          <section key={item.batch} className="card">
+            <div
+              className="flex flex-wrap items-center gap-2 border-b px-5 py-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <strong className="font-mono text-[12.5px]">{item.batch}</strong>
               {!item.hasProposal && (
-                <span className="badge" style={{ color: 'var(--warn)', borderColor: 'var(--warn)' }}>
+                <span className="chip" style={{ background: 'color-mix(in srgb, var(--warn) 14%, transparent)', color: 'var(--warn)' }}>
                   no proposal yet
                 </span>
               )}
@@ -130,31 +149,37 @@ export default function Distill({ t, notify, onApplied }) {
                   {t('apply')}
                 </button>
               </div>
-            </header>
+            </div>
 
-            {changes.length === 0 && item.hasProposal && (
-              <p className="muted text-xs">Proposal is empty or unreadable.</p>
-            )}
+            <div className="space-y-3 p-4">
+              {changes.length === 0 && item.hasProposal && (
+                <p className="muted text-[12px]">Proposal is empty or unreadable.</p>
+              )}
 
-            <div className="space-y-3">
               {changes.map((change, index) => {
                 const conflict = change.conflict;
                 const value = decisions[item.batch]?.[index] ?? (conflict ? '' : 'apply');
                 return (
-                  <div key={index} className="rounded-md border p-3" style={{ borderColor: 'var(--border)' }}>
+                  <div
+                    key={index}
+                    className="rounded-lg border p-3"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
                     <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <span className="badge">{change.action}</span>
-                      <span className="font-mono text-xs">{changeTitle(change)}</span>
-                      {(change.sources ?? []).map((source) => (
-                        <span key={source} className="muted text-[11px]">
-                          {source}
-                        </span>
-                      ))}
+                      <span className="chip">{change.action}</span>
+                      <span className="font-mono text-[11.5px]">{change.target}</span>
+                      {change.anchor && <span className="muted text-[11px]">{change.anchor}</span>}
                     </div>
 
                     {conflict && (
-                      <div className="mb-2 rounded-md p-2 text-xs" style={{ background: 'color-mix(in srgb, var(--warn) 10%, transparent)' }}>
-                        <div className="mb-1 font-semibold" style={{ color: 'var(--warn)' }}>
+                      <div
+                        className="mb-2 rounded-md border p-2.5 text-[12px]"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--warn) 40%, transparent)',
+                          background: 'color-mix(in srgb, var(--warn) 8%, transparent)',
+                        }}
+                      >
+                        <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--warn)' }}>
                           {t('conflict')}
                         </div>
                         <div>
@@ -166,13 +191,16 @@ export default function Distill({ t, notify, onApplied }) {
                       </div>
                     )}
 
-                    <pre className="mb-2 max-h-40 overflow-auto rounded-md p-2 text-xs" style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)' }}>
+                    <pre
+                      className="mb-2 max-h-40 overflow-auto rounded-md border p-2 font-mono text-[11.5px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}
+                    >
                       {change.content}
                     </pre>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <select
-                        className="select max-w-xs"
+                        className="select max-w-[220px]"
                         value={value}
                         onChange={(event) => setDecision(item.batch, index, event.target.value)}
                       >
@@ -190,7 +218,7 @@ export default function Distill({ t, notify, onApplied }) {
                           </>
                         )}
                       </select>
-                      {change.reason && <span className="muted text-xs">{change.reason}</span>}
+                      {change.reason && <span className="muted text-[11.5px]">{change.reason}</span>}
                     </div>
                   </div>
                 );

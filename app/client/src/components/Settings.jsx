@@ -1,20 +1,33 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { Field, Section } from './ui.jsx';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const BACKENDS = ['none', 'claude', 'codex', 'gemini', 'opencode'];
 
-export default function Settings({ t, settings, machineConfig, notify, onSaved, onTheme, onLanguage }) {
+export default function Settings({
+  t,
+  settings,
+  machineConfig,
+  memoryRoot,
+  notify,
+  onSaved,
+  onTheme,
+  onLanguage,
+}) {
   const [draft, setDraft] = useState(settings);
   const [machine, setMachine] = useState(machineConfig);
   const [secrets, setSecrets] = useState([]);
   const [secretName, setSecretName] = useState('github.token');
   const [secretValue, setSecretValue] = useState('');
   const [confirmText, setConfirmText] = useState('');
+  const [memoryPath, setMemoryPath] = useState(memoryRoot ?? '');
+  const [restartNeeded, setRestartNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setDraft(settings), [settings]);
   useEffect(() => setMachine(machineConfig), [machineConfig]);
+  useEffect(() => setMemoryPath(memoryRoot ?? ''), [memoryRoot]);
 
   useEffect(() => {
     api
@@ -72,13 +85,40 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
     }
   }
 
+  async function relocate(mode) {
+    setBusy(true);
+    try {
+      const result = await api.relocate(memoryPath, mode);
+      if (result.error) {
+        notify(result.message, 'error');
+        return;
+      }
+      setRestartNeeded(true);
+      notify(result.warning ?? t('restartRequired'), result.warning ? 'warn' : 'ok');
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restart() {
+    setBusy(true);
+    try {
+      await api.restart();
+      notify(t('restarting'), 'info');
+      setTimeout(() => window.location.reload(), 4500);
+    } catch (error) {
+      notify(error.message, 'error');
+      setBusy(false);
+    }
+  }
+
   async function reset(mode) {
     setBusy(true);
     try {
       const result = await api.reset(mode, confirmText, false);
-      if (result.error === 'remote-differs') {
-        notify(result.message, 'error');
-      } else if (result.error) {
+      if (result.error) {
         notify(result.message, 'error');
       } else {
         notify(`${t('reset')}: ${result.reset}`, 'ok');
@@ -99,78 +139,57 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
     });
   }
 
-  function addProject() {
-    setDraft((current) => ({
-      ...current,
-      projects: [...(current.projects ?? []), { slug: '', codePath: '', graphify: true }],
-    }));
-  }
-
-  function removeProject(index) {
-    setDraft((current) => ({
-      ...current,
-      projects: (current.projects ?? []).filter((_, position) => position !== index),
-    }));
-  }
-
   const routines = draft.routines ?? {};
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex justify-end">
-        <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
-          {t('save')}
-        </button>
+    <div className="card">
+      <div
+        className="flex items-center gap-3 border-b px-5 py-3"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <h2 className="text-[14px] font-semibold">{t('settings')}</h2>
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
+            {busy ? t('saving') : t('save')}
+          </button>
+        </div>
       </div>
 
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-3 text-sm font-semibold">{t('general')}</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs">
-            <span className="muted block">{t('language')}</span>
+      <Section title={t('general')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('language')}>
             <select
-              className="select mt-1"
+              className="select"
               value={draft.general?.language ?? 'en'}
               onChange={(event) => patch('general', { language: event.target.value })}
             >
               <option value="en">English</option>
               <option value="tr">Türkçe</option>
             </select>
-          </label>
-          <label className="text-xs">
-            <span className="muted block">{t('theme')}</span>
+          </Field>
+          <Field label={t('theme')}>
             <select
-              className="select mt-1"
+              className="select"
               value={draft.general?.theme ?? 'dark'}
               onChange={(event) => patch('general', { theme: event.target.value })}
             >
               <option value="dark">{t('dark')}</option>
               <option value="light">{t('light')}</option>
             </select>
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={Boolean(machine.startOnLogin)}
-              onChange={(event) => setMachine({ ...machine, startOnLogin: event.target.checked })}
-            />
-            {t('startOnLogin')}
-          </label>
-          <label className="text-xs">
-            <span className="muted block">{t('autoApply')}</span>
+          </Field>
+          <Field label={t('autoApply')}>
             <select
-              className="select mt-1"
+              className="select"
               value={draft.distill?.autoApply ?? 'conflicts-only'}
               onChange={(event) => patch('distill', { autoApply: event.target.value })}
             >
               <option value="conflicts-only">{t('conflictsOnly')}</option>
               <option value="ask-all">{t('askAll')}</option>
             </select>
-          </label>
-          <label className="text-xs">
-            <span className="muted block">{t('llmBackend')}</span>
+          </Field>
+          <Field label={t('llmBackend')}>
             <select
-              className="select mt-1"
+              className="select"
               value={draft.llm?.backend ?? 'none'}
               onChange={(event) => patch('llm', { backend: event.target.value })}
             >
@@ -180,104 +199,155 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
                 </option>
               ))}
             </select>
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(machine.startOnLogin)}
+              onChange={(event) => setMachine({ ...machine, startOnLogin: event.target.checked })}
+            />
+            {t('startOnLogin')}
           </label>
         </div>
-      </section>
+      </Section>
 
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-3 text-sm font-semibold">{t('routines')}</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-2 text-xs">
-            <label className="flex items-center gap-2">
+      <Section title={t('memoryLocation')} description={t('memoryLocationHint')}>
+        <div className="flex flex-col gap-3">
+          <input
+            className="input font-mono text-[12px]"
+            value={memoryPath}
+            onChange={(event) => setMemoryPath(event.target.value)}
+            spellCheck={false}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn" onClick={() => relocate('adopt')} disabled={busy}>
+              {t('adoptFolder')}
+            </button>
+            <button type="button" className="btn" onClick={() => relocate('move')} disabled={busy}>
+              {t('moveMemory')}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => api.openFolder('memory')}>
+              {t('openFolder')}
+            </button>
+          </div>
+
+          {restartNeeded && (
+            <div
+              className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[12px]"
+              style={{ borderColor: 'var(--warn)', background: 'color-mix(in srgb, var(--warn) 8%, transparent)' }}
+            >
+              <span>{t('restartRequired')}</span>
+              <button type="button" className="btn ml-auto" onClick={restart} disabled={busy}>
+                {t('restart')}
+              </button>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      <Section title={t('routines')}>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-3">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={routines.daily?.enabled !== false}
                 onChange={(event) =>
                   setDraft({
                     ...draft,
-                    routines: {
-                      ...routines,
-                      daily: { ...(routines.daily ?? {}), enabled: event.target.checked },
-                    },
+                    routines: { ...routines, daily: { ...(routines.daily ?? {}), enabled: event.target.checked } },
                   })
                 }
               />
               {t('daily')}
             </label>
-            <input
-              className="input"
-              type="time"
-              value={routines.daily?.time ?? '03:00'}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  routines: {
-                    ...routines,
-                    daily: { ...(routines.daily ?? {}), time: event.target.value },
-                  },
-                })
-              }
-            />
+            <Field label={t('time')}>
+              <input
+                className="input"
+                type="time"
+                value={routines.daily?.time ?? '03:00'}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    routines: { ...routines, daily: { ...(routines.daily ?? {}), time: event.target.value } },
+                  })
+                }
+              />
+            </Field>
           </div>
-          <div className="space-y-2 text-xs">
-            <label className="flex items-center gap-2">
+          <div className="space-y-3">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={routines.weekly?.enabled !== false}
                 onChange={(event) =>
                   setDraft({
                     ...draft,
-                    routines: {
-                      ...routines,
-                      weekly: { ...(routines.weekly ?? {}), enabled: event.target.checked },
-                    },
+                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), enabled: event.target.checked } },
                   })
                 }
               />
               {t('weekly')}
             </label>
-            <select
-              className="select"
-              value={routines.weekly?.day ?? 'sunday'}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  routines: {
-                    ...routines,
-                    weekly: { ...(routines.weekly ?? {}), day: event.target.value },
-                  },
-                })
-              }
-            >
-              {DAYS.map((day) => (
-                <option key={day} value={day}>
-                  {day}
-                </option>
-              ))}
-            </select>
-            <input
-              className="input"
-              type="time"
-              value={routines.weekly?.time ?? '04:00'}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  routines: {
-                    ...routines,
-                    weekly: { ...(routines.weekly ?? {}), time: event.target.value },
-                  },
-                })
-              }
-            />
+            <Field label={t('day')}>
+              <select
+                className="select"
+                value={routines.weekly?.day ?? 'sunday'}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), day: event.target.value } },
+                  })
+                }
+              >
+                {DAYS.map((day) => (
+                  <option key={day} value={day}>
+                    {day}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t('time')}>
+              <input
+                className="input"
+                type="time"
+                value={routines.weekly?.time ?? '04:00'}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), time: event.target.value } },
+                  })
+                }
+              />
+            </Field>
           </div>
         </div>
-      </section>
+      </Section>
 
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-3 text-sm font-semibold">{t('projects')}</h3>
+      <Section
+        title={t('projects')}
+        description="Register a project and its code path to enable code maps."
+        actions={
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              setDraft((current) => ({
+                ...current,
+                projects: [...(current.projects ?? []), { slug: '', codePath: '', graphify: true }],
+              }))
+            }
+          >
+            {t('add')}
+          </button>
+        }
+      >
         <div className="space-y-2">
+          {(draft.projects ?? []).length === 0 && (
+            <p className="field-hint">No projects yet. Add one when you want a code map.</p>
+          )}
           {(draft.projects ?? []).map((project, index) => (
-            <div key={index} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto_auto]">
+            <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto_auto]">
               <input
                 className="input"
                 placeholder={t('projectSlug')}
@@ -285,12 +355,12 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
                 onChange={(event) => updateProject(index, { slug: event.target.value })}
               />
               <input
-                className="input"
+                className="input font-mono text-[12px]"
                 placeholder={t('codePath')}
                 value={project.codePath ?? ''}
                 onChange={(event) => updateProject(index, { codePath: event.target.value })}
               />
-              <label className="flex items-center gap-1 text-xs">
+              <label className="check justify-center">
                 <input
                   type="checkbox"
                   checked={project.graphify !== false}
@@ -298,31 +368,58 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
                 />
                 graph
               </label>
-              <button type="button" className="btn" onClick={() => removeProject(index)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() =>
+                  setDraft((current) => ({
+                    ...current,
+                    projects: (current.projects ?? []).filter((_, position) => position !== index),
+                  }))
+                }
+              >
                 {t('delete')}
               </button>
             </div>
           ))}
-          <button type="button" className="btn" onClick={addProject}>
-            {t('add')}
-          </button>
         </div>
-      </section>
+      </Section>
 
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-1 text-sm font-semibold">{t('github')}</h3>
-        <p className="muted mb-3 text-xs">{t('neverShown')}</p>
-        <div className="space-y-2">
-          {secrets.map((name) => (
-            <div key={name} className="flex items-center gap-2 text-xs">
-              <span className="font-mono">{name}</span>
-              <span className="muted">••••••</span>
-              <button type="button" className="btn ml-auto" onClick={() => removeSecret(name)}>
-                {t('delete')}
-              </button>
-            </div>
-          ))}
-          <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+      <Section title={t('github')} description={t('neverShown')}>
+        <div className="space-y-4">
+          <Field label={t('repoUrl')} hint={t('repoUrlHint')}>
+            <input
+              className="input font-mono text-[12px]"
+              placeholder="https://github.com/<user>/<memory-repo>.git"
+              value={draft.git?.remoteUrl ?? ''}
+              onChange={(event) => patch('git', { remoteUrl: event.target.value })}
+            />
+          </Field>
+
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={draft.git?.autoPushWeekly === true}
+              onChange={(event) => patch('git', { autoPushWeekly: event.target.checked })}
+            />
+            {t('autoPush')}
+          </label>
+
+          <div className="space-y-2">
+            <div className="field-label">{t('storedSecrets')}</div>
+            {secrets.length === 0 && <p className="field-hint">—</p>}
+            {secrets.map((name) => (
+              <div key={name} className="flex items-center gap-3 text-[12px]">
+                <code className="font-mono">{name}</code>
+                <span className="muted">••••••••</span>
+                <button type="button" className="btn btn-ghost ml-auto" onClick={() => removeSecret(name)}>
+                  {t('delete')}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
             <input
               className="input"
               placeholder={t('secretName')}
@@ -340,49 +437,30 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
               {t('save')}
             </button>
           </div>
-          <label className="text-xs">
-            <span className="muted block">Memory repository URL (private)</span>
-            <input
-              className="input mt-1"
-              placeholder="https://github.com/<user>/<memory-repo>.git"
-              value={draft.git?.remoteUrl ?? ''}
-              onChange={(event) => patch('git', { remoteUrl: event.target.value })}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={draft.git?.autoPushWeekly === true}
-              onChange={(event) => patch('git', { autoPushWeekly: event.target.checked })}
-            />
-            {t('autoPush')}
-          </label>
         </div>
-      </section>
+      </Section>
 
-      <section className="panel rounded-lg border p-3" style={{ borderColor: 'var(--danger)' }}>
-        <h3 className="mb-2 text-sm font-semibold" style={{ color: 'var(--danger)' }}>
-          {t('reset')}
-        </h3>
-        <p className="muted mb-2 text-xs">{t('resetWarning')}</p>
-        <p className="muted mb-2 text-xs">
-          {t('confirmPhrase')}: <code>RESET</code> / <code>RESET ALL</code>
-        </p>
-        <input
-          className="input mb-2"
-          value={confirmText}
-          onChange={(event) => setConfirmText(event.target.value)}
-          placeholder="RESET"
-        />
-        <div className="flex gap-2">
-          <button type="button" className="btn btn-danger" onClick={() => reset('system')} disabled={busy}>
-            {t('resetSystem')}
-          </button>
-          <button type="button" className="btn btn-danger" onClick={() => reset('full')} disabled={busy}>
-            {t('resetFull')}
-          </button>
+      <Section title={t('reset')} description={t('resetWarning')}>
+        <div className="max-w-md space-y-3">
+          <p className="field-hint">
+            {t('confirmPhrase')}: <code>RESET</code> / <code>RESET ALL</code>
+          </p>
+          <input
+            className="input"
+            value={confirmText}
+            onChange={(event) => setConfirmText(event.target.value)}
+            placeholder="RESET"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-danger" onClick={() => reset('system')} disabled={busy}>
+              {t('resetSystem')}
+            </button>
+            <button type="button" className="btn btn-danger" onClick={() => reset('full')} disabled={busy}>
+              {t('resetFull')}
+            </button>
+          </div>
         </div>
-      </section>
+      </Section>
     </div>
   );
 }

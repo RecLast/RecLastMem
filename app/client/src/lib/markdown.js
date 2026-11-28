@@ -13,9 +13,51 @@ function inline(text) {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
 }
 
+/** Splits YAML frontmatter from the markdown body. */
+export function splitFrontmatter(source) {
+  const text = String(source ?? '');
+  if (!text.startsWith('---')) {
+    return { meta: null, body: text };
+  }
+  const end = text.indexOf('\n---', 3);
+  if (end === -1) {
+    return { meta: null, body: text };
+  }
+
+  const block = text.slice(3, end).trim();
+  const body = text.slice(end + 4).replace(/^\r?\n/, '');
+  const meta = {};
+  for (const line of block.split(/\r?\n/)) {
+    const separator = line.indexOf(':');
+    if (separator === -1) {
+      continue;
+    }
+    const key = line.slice(0, separator).trim();
+    const value = line.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
+    if (key && value) {
+      meta[key] = value;
+    }
+  }
+  return { meta, body };
+}
+
+const cellsOf = (row) =>
+  row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+
+const isSeparator = (row) => {
+  const cells = cellsOf(row);
+  return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+};
+
 /**
- * Minimal, dependency-free markdown renderer. Input is escaped first, so the
- * returned HTML is safe to inject.
+ * Minimal, dependency-free markdown renderer.
+ * Supports headings, lists, tables, quotes, code fences and inline styles.
+ * The source is escaped first, so the returned HTML is safe to inject.
  */
 export function renderMarkdown(source) {
   const lines = String(source).replace(/\r\n/g, '\n').split('\n');
@@ -37,7 +79,9 @@ export function renderMarkdown(source) {
     }
   };
 
-  for (const raw of lines) {
+  let index = 0;
+  while (index < lines.length) {
+    const raw = lines[index];
     const line = raw.trimEnd();
 
     if (line.startsWith('```')) {
@@ -49,10 +93,12 @@ export function renderMarkdown(source) {
         html.push('<pre><code>');
       }
       codeOpen = !codeOpen;
+      index += 1;
       continue;
     }
     if (codeOpen) {
       html.push(`${escapeHtml(raw)}\n`);
+      index += 1;
       continue;
     }
 
@@ -62,6 +108,32 @@ export function renderMarkdown(source) {
       closeList();
       const level = heading[1].length;
       html.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      index += 1;
+      continue;
+    }
+
+    if (line.trim().startsWith('|')) {
+      const rows = [];
+      while (index < lines.length && lines[index].trim().startsWith('|')) {
+        rows.push(lines[index]);
+        index += 1;
+      }
+      flushParagraph();
+      closeList();
+
+      const hasHeader = rows.length > 1 && isSeparator(rows[1]);
+      const head = hasHeader ? cellsOf(rows[0]) : null;
+      const bodyRows = (hasHeader ? rows.slice(2) : rows).map(cellsOf);
+
+      html.push('<div class="md-table-wrap"><table class="md-table">');
+      if (head) {
+        html.push(`<thead><tr>${head.map((cell) => `<th>${inline(cell)}</th>`).join('')}</tr></thead>`);
+      }
+      html.push('<tbody>');
+      for (const row of bodyRows) {
+        html.push(`<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join('')}</tr>`);
+      }
+      html.push('</tbody></table></div>');
       continue;
     }
 
@@ -72,6 +144,7 @@ export function renderMarkdown(source) {
         listOpen = true;
       }
       html.push(`<li>${inline(line.replace(/^\s*[-*]\s+/, ''))}</li>`);
+      index += 1;
       continue;
     }
 
@@ -79,12 +152,14 @@ export function renderMarkdown(source) {
       flushParagraph();
       closeList();
       html.push(`<blockquote>${inline(line.slice(1).trim())}</blockquote>`);
+      index += 1;
       continue;
     }
 
     if (line.trim() === '') {
       flushParagraph();
       closeList();
+      index += 1;
       continue;
     }
 
@@ -92,11 +167,13 @@ export function renderMarkdown(source) {
       flushParagraph();
       closeList();
       html.push('<hr/>');
+      index += 1;
       continue;
     }
 
     closeList();
     paragraph.push(line);
+    index += 1;
   }
 
   flushParagraph();

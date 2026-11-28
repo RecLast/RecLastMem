@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, loadSession } from './api.js';
+import Connect from './components/Connect.jsx';
 import Distill from './components/Distill.jsx';
 import Editor from './components/Editor.jsx';
 import Graphify from './components/Graphify.jsx';
 import Health from './components/Health.jsx';
 import Settings from './components/Settings.jsx';
 import Tree from './components/Tree.jsx';
+import { EmptyState, Icon } from './components/ui.jsx';
 import { translator } from './i18n.js';
 
-const TABS = ['memory', 'inbox', 'distill', 'graphify', 'health', 'settings'];
+const TABS = ['memory', 'inbox', 'distill', 'graphify', 'connect', 'health', 'settings'];
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -25,6 +27,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sidebar, setSidebar] = useState(false);
   const toastTimer = useRef(null);
 
   const t = useMemo(() => translator(lang), [lang]);
@@ -64,7 +67,7 @@ export default function App() {
           applyTheme(settings.general.theme);
         }
         if (data.firstRun) {
-          setTab('settings');
+          setTab('connect');
         }
       })
       .catch(() => setOnline(false));
@@ -110,6 +113,8 @@ export default function App() {
         setFile({ path: data.path, content: data.content, mtimeMs: data.mtimeMs });
         setDirty(false);
         setTab('memory');
+        setSidebar(false);
+        setResults(null);
       } catch (error) {
         notify(error.message, 'error');
       }
@@ -197,107 +202,145 @@ export default function App() {
     );
   }
 
+  const nav = (
+    <nav className="nav">
+      {TABS.map((item) => (
+        <button
+          key={item}
+          type="button"
+          className={`nav-tab ${tab === item ? 'active' : ''}`}
+          onClick={() => {
+            setTab(item);
+            setSidebar(false);
+          }}
+        >
+          {t(item)}
+        </button>
+      ))}
+    </nav>
+  );
+
   return (
     <div className="flex h-full flex-col">
-      <header
-        className="flex flex-wrap items-center gap-3 border-b px-4 py-2"
-        style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
-      >
-        <div className="flex items-center gap-2">
-          <img src="/logo.png" alt="" className="h-6 w-6 rounded" />
-          <span className="text-sm font-semibold">{t('appName')}</span>
-          <span
-            className="badge"
-            style={{
-              color: online ? 'var(--ok)' : 'var(--danger)',
-              borderColor: online ? 'var(--ok)' : 'var(--danger)',
-            }}
+      <header className="shrink-0" style={{ background: 'var(--panel)' }}>
+        <div
+          className="flex h-[50px] items-center gap-2 border-b px-3 sm:gap-3 sm:px-4"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <button
+            type="button"
+            className="btn btn-ghost h-8 w-8 shrink-0 px-0 md:hidden"
+            onClick={() => setSidebar((value) => !value)}
+            aria-label="Files"
           >
+            <Icon name="menu" />
+          </button>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <img src="/logo.png" alt="" className="h-[22px] w-[22px] rounded" />
+            <span className="hidden text-[13.5px] font-semibold tracking-tight sm:inline">
+              {t('appName')}
+            </span>
+            <span className="muted hidden text-[11px] xl:inline">v{session.version}</span>
+          </div>
+
+          <span className="muted ml-1 hidden items-center gap-1.5 text-[11.5px] md:flex">
+            <span
+              className="dot"
+              style={{ background: online ? 'var(--ok)' : 'var(--danger)' }}
+            />
             {online ? t('serviceOnline') : t('serviceOffline')}
           </span>
+
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="badge">{changeCount} {t('changes')}</span>
+            <button
+              type="button"
+              className="btn hidden sm:inline-flex"
+              onClick={showDiff}
+              disabled={changeCount === 0}
+            >
+              {t('diff')}
+            </button>
+            <button
+              type="button"
+              className="btn hidden sm:inline-flex"
+              onClick={push}
+              disabled={busy || changeCount === 0}
+            >
+              {t('push')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost h-8 w-8 px-0"
+              style={{ color: 'var(--text)' }}
+              title={theme === 'dark' ? t('light') : t('dark')}
+              onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost h-8 px-2 text-[11px] font-semibold"
+              onClick={() => applyLanguage(lang === 'en' ? 'tr' : 'en')}
+            >
+              {lang === 'en' ? 'TR' : 'EN'}
+            </button>
+          </div>
         </div>
 
-        <nav className="flex flex-wrap gap-1">
-          {TABS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={`btn ${tab === item ? 'btn-primary' : ''}`}
-              onClick={() => setTab(item)}
-            >
-              {t(item)}
-            </button>
-          ))}
-        </nav>
-
-        <div className="ml-auto flex items-center gap-2">
-          <span className="badge">
-            {changeCount} {t('changes')}
-          </span>
-          <button type="button" className="btn" onClick={showDiff} disabled={changeCount === 0}>
-            {t('diff')}
-          </button>
-          <button type="button" className="btn" onClick={push} disabled={busy || changeCount === 0}>
-            {t('push')}
-          </button>
-          <button type="button" className="btn" onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? t('light') : t('dark')}
-          </button>
-          <button type="button" className="btn" onClick={() => applyLanguage(lang === 'en' ? 'tr' : 'en')}>
-            {lang === 'en' ? 'TR' : 'EN'}
-          </button>
+        <div className="border-b px-2 sm:px-3" style={{ borderColor: 'var(--border)' }}>
+          {nav}
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <aside
-          className="w-64 shrink-0 overflow-y-auto border-r"
+          className={`${sidebar ? 'flex' : 'hidden'} min-h-0 w-full min-w-0 shrink-0 flex-col overflow-x-hidden border-b md:flex md:w-[248px] md:border-b-0 md:border-r`}
           style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
         >
-          <form onSubmit={runSearch} className="space-y-2 p-3">
+          <form onSubmit={runSearch} className="flex gap-2 p-3">
             <input
-              className="input"
+              className="input h-8 min-w-0 flex-1"
               placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <button type="submit" className="btn w-full">
-              {t('search')}
+            <button type="submit" className="btn h-8 w-8 shrink-0 px-0" aria-label={t('search')}>
+              <Icon name="search" size={14} />
             </button>
           </form>
 
-          {results ? (
-            <div className="border-t px-2 py-2" style={{ borderColor: 'var(--border)' }}>
-              <div className="muted mb-1 flex items-center gap-2 px-1 text-[11px]">
-                <span>
-                  {results.count} {t('results')}
-                </span>
-                <button type="button" className="btn ml-auto" onClick={() => setResults(null)}>
-                  {t('close')}
-                </button>
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+            {results ? (
+              <div className="px-2">
+                <div className="muted mb-1 flex items-center gap-2 px-1 text-[11px]">
+                  <span>
+                    {results.count} {t('results')}
+                  </span>
+                  <button type="button" className="btn btn-ghost ml-auto h-6 px-2 text-[11px]" onClick={() => setResults(null)}>
+                    {t('close')}
+                  </button>
+                </div>
+                {results.results.map((hit, index) => (
+                  <button key={index} type="button" className="tree-item" onClick={() => openFile(hit.path)}>
+                    <span className="truncate font-mono text-[11px]">{hit.path}</span>
+                    <span className="muted ml-auto text-[10px]">{hit.line}</span>
+                  </button>
+                ))}
               </div>
-              {results.results.map((hit, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  className="tree-item"
-                  onClick={() => openFile(hit.path)}
-                >
-                  <span className="truncate font-mono text-[11px]">{hit.path}</span>
-                  <span className="muted ml-auto text-[10px]">{hit.line}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Tree entries={tree} selected={file?.path} onSelect={openFile} />
-          )}
+            ) : (
+              <Tree entries={tree} selected={file?.path} onSelect={openFile} />
+            )}
+          </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-hidden">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {tab === 'memory' && (
             <Editor
               file={file}
               dirty={dirty}
+              busy={busy}
               t={t}
               onChange={(content) => {
                 setFile({ ...file, content });
@@ -306,51 +349,74 @@ export default function App() {
               onSave={saveFile}
             />
           )}
-          {tab === 'inbox' && <Inbox t={t} notify={notify} onOpen={openFile} />}
-          {tab === 'distill' && <Distill t={t} notify={notify} onApplied={refreshGit} />}
-          {tab === 'graphify' && <Graphify t={t} notify={notify} />}
-          {tab === 'health' && <Health t={t} notify={notify} />}
-          {tab === 'settings' && (
-            <Settings
-              t={t}
-              notify={notify}
-              settings={session.settings}
-              machineConfig={session.config}
-              onSaved={(next) => setSession({ ...session, settings: next })}
-              onTheme={applyTheme}
-              onLanguage={applyLanguage}
-            />
+
+          {tab !== 'memory' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
+                {tab === 'inbox' && <Inbox t={t} notify={notify} onOpen={openFile} />}
+                {tab === 'distill' && <Distill t={t} notify={notify} onApplied={refreshGit} />}
+                {tab === 'graphify' && <Graphify t={t} notify={notify} />}
+                {tab === 'connect' && (
+                  <Connect t={t} notify={notify} config={session.config} online={online} />
+                )}
+                {tab === 'health' && <Health t={t} notify={notify} />}
+                {tab === 'settings' && (
+                  <Settings
+                    t={t}
+                    notify={notify}
+                    settings={session.settings}
+                    machineConfig={session.config}
+                    memoryRoot={session.memoryRoot}
+                    onSaved={(next) => setSession({ ...session, settings: next })}
+                    onTheme={applyTheme}
+                    onLanguage={applyLanguage}
+                  />
+                )}
+              </div>
+            </div>
           )}
         </main>
       </div>
 
       {toast && (
-        <div
-          className="fixed bottom-4 right-4 rounded-lg border px-4 py-2 text-sm shadow-lg"
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          className="fixed bottom-5 right-5 z-40 max-w-sm rounded-lg border px-4 py-2.5 text-left text-[12.5px] shadow-lg"
           style={{
             background: 'var(--panel)',
             borderColor:
-              toast.kind === 'error' ? 'var(--danger)' : toast.kind === 'warn' ? 'var(--warn)' : 'var(--ok)',
+              toast.kind === 'error'
+                ? 'var(--danger)'
+                : toast.kind === 'warn'
+                  ? 'var(--warn)'
+                  : 'var(--ok)',
           }}
         >
           {toast.message}
-        </div>
+        </button>
       )}
 
       {diff && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 p-6" onClick={() => setDiff(null)}>
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-4 sm:p-8"
+          onClick={() => setDiff(null)}
+        >
           <div
-            className="panel flex max-h-[80vh] w-full max-w-3xl flex-col rounded-lg border p-4"
+            className="card flex max-h-[85vh] w-full max-w-3xl flex-col p-4"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="mb-2 flex items-center">
-              <strong className="text-sm">{t('diff')}</strong>
-              <button type="button" className="btn ml-auto" onClick={() => setDiff(null)}>
+            <div className="mb-3 flex items-center">
+              <strong className="section-title">{t('diff')}</strong>
+              <button type="button" className="btn btn-ghost ml-auto" onClick={() => setDiff(null)}>
                 {t('close')}
               </button>
             </div>
-            <pre className="muted mb-2 overflow-auto text-xs">{diff.stat || diff.staged || '—'}</pre>
-            <pre className="flex-1 overflow-auto rounded-md p-2 text-xs" style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)' }}>
+            <pre className="muted mb-2 overflow-x-auto text-[11.5px]">{diff.stat || diff.staged || '—'}</pre>
+            <pre
+              className="min-h-0 flex-1 overflow-auto rounded-lg border p-3 text-[11.5px]"
+              style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}
+            >
               {diff.patch || '—'}
             </pre>
           </div>
@@ -373,27 +439,43 @@ function Inbox({ t, notify, onOpen }) {
       .catch((error) => notify(error.message, 'error'));
   }, [notify]);
 
-  return (
-    <div className="space-y-4 overflow-y-auto p-4">
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-2 text-sm font-semibold">{t('inbox')}</h3>
-        <p className="muted mb-2 font-mono text-xs">{today?.path ?? '—'}</p>
-        <pre className="max-h-72 overflow-auto rounded-md p-2 text-xs" style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)' }}>
-          {today?.content || '—'}
-        </pre>
-      </section>
+  if (!pending || !today) {
+    return <EmptyState>{t('loading')}</EmptyState>;
+  }
 
-      <section className="panel rounded-lg border p-3">
-        <h3 className="mb-2 text-sm font-semibold">{t('pendingDays')}</h3>
-        {(pending?.pendingDays ?? []).length === 0 && <p className="muted text-xs">{t('noPending')}</p>}
-        <div className="space-y-1">
-          {(pending?.pendingDays ?? []).map((path) => (
+  return (
+    <div className="space-y-4">
+      <div className="card">
+        <div className="flex items-center gap-2 border-b px-5 py-3" style={{ borderColor: 'var(--border)' }}>
+          <h3 className="section-title">{t('inbox')}</h3>
+          <code className="muted ml-auto font-mono text-[11px]">{today.path}</code>
+        </div>
+        <pre className="max-h-72 overflow-auto p-5 font-mono text-[11.5px] leading-relaxed">
+          {today.content || '—'}
+        </pre>
+      </div>
+
+      <div className="card">
+        <SectionHeader title={t('pendingDays')} />
+        <div className="px-3 pb-3">
+          {(pending.pendingDays ?? []).length === 0 && (
+            <p className="muted px-2 py-2 text-[12px]">{t('noPending')}</p>
+          )}
+          {(pending.pendingDays ?? []).map((path) => (
             <button key={path} type="button" className="tree-item" onClick={() => onOpen(path)}>
-              <span className="font-mono text-xs">{path}</span>
+              <span className="font-mono text-[11.5px]">{path}</span>
             </button>
           ))}
         </div>
-      </section>
+      </div>
+    </div>
+  );
+}
+
+function SectionHeader({ title }) {
+  return (
+    <div className="border-b px-5 py-3" style={{ borderColor: 'var(--border)' }}>
+      <h3 className="section-title">{title}</h3>
     </div>
   );
 }

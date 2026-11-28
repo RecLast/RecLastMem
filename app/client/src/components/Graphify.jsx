@@ -31,8 +31,8 @@ export default function Graphify({ t, notify }) {
   }
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="panel rounded-lg border p-3 text-xs">
+    <div className="space-y-4">
+      <div className="card p-4 text-xs">
         <div className="flex flex-wrap gap-4">
           <span>python: {data.detection.python ?? '—'}</span>
           <span>uv: {data.detection.uv ?? '—'}</span>
@@ -48,7 +48,7 @@ export default function Graphify({ t, notify }) {
       {data.projects.length === 0 && <p className="muted text-sm">{t('projects')}: 0</p>}
 
       {data.projects.map((project) => (
-        <section key={project.slug} className="panel rounded-lg border p-3">
+        <section key={project.slug} className="card p-4">
           <header className="mb-2 flex items-center gap-2">
             <strong className="text-sm">{project.slug}</strong>
             <span className="badge">{project.hasSnapshot ? 'snapshot' : 'no snapshot'}</span>

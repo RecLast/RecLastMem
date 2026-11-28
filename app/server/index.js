@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
@@ -87,6 +87,8 @@ async function main() {
     logger,
   });
 
+  const restartRef = { current: null };
+
   const app = createApp({
     memoryRoot: config.memoryRoot,
     config,
@@ -96,6 +98,7 @@ async function main() {
     dirs,
     repoRoot,
     scheduler,
+    restart: () => restartRef.current?.(),
   });
 
   let tray = null;
@@ -110,6 +113,19 @@ async function main() {
       lock.release();
       process.exit(0);
     }
+  };
+
+  restartRef.current = async () => {
+    spawn(
+      process.execPath,
+      [
+        path.join(repoRoot, 'app', 'server', 'restart-child.js'),
+        path.join(repoRoot, 'app', 'server', 'index.js'),
+        repoRoot,
+      ],
+      { detached: true, stdio: 'ignore', windowsHide: true },
+    ).unref();
+    await shutdown('restart');
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));

@@ -94,6 +94,7 @@ dashboard opens at `http://127.0.0.1:47831`.
 The settings page covers:
 
 - **General** — language (English/Turkish), theme (dark/light), start with Windows
+- **Memory location** — move the memory to another folder, or adopt an existing one
 - **Distillation** — `conflicts-only` (default) or `ask-all`
 - **Routines** — daily and weekly mechanical jobs
 - **Projects** — slug, code path, Graphify on/off
@@ -103,7 +104,8 @@ The settings page covers:
 ## Connect your agents
 
 The MCP endpoint is `http://127.0.0.1:47831/mcp` (Streamable HTTP, stateless).
-Ready-made configs live in [`examples/mcp`](examples/mcp/README.md).
+The dashboard's **Connect** tab shows copy-ready configuration for every client.
+Ready-made files also live in [`examples/mcp`](examples/mcp/README.md).
 
 | Client | Where |
 |--------|-------|

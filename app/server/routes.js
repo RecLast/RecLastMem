@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { createGraphify, GraphifyError } from './graphify.js';
 import { runHealthCheck } from './health.js';
 import { writeManifest } from './manifest.js';
 import { createMemoryService } from './memory-tools.js';
-import { PathViolationError, resolveInside, toPosix } from './paths.js';
+import { PathViolationError, isInside, resolveInside, toPosix } from './paths.js';
 import { SecretDetectedError } from './secrets.js';
 
 const TREE_SKIP = new Set(['.git', 'node_modules', '.obsidian', 'dist', 'logs']);
@@ -23,7 +24,11 @@ function localDate(date = new Date()) {
 function buildTree(absoluteDir, root, relative = '') {
   const entries = [];
   for (const entry of fs.readdirSync(absoluteDir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') && TREE_SKIP.has(entry.name)) {
+    if (TREE_SKIP.has(entry.name)) {
+      continue;
+    }
+    // Hide template and trash folders, but keep files such as _base.md.
+    if (entry.isDirectory() && entry.name.startsWith('_')) {
       continue;
     }
     const rel = relative ? `${relative}/${entry.name}` : entry.name;
@@ -355,6 +360,100 @@ export function registerApiRoutes(app, ctx) {
   app.post(
     '/api/graphify/restore',
     guard(async (request) => graphify().restore({ slug: String(request.body?.slug ?? '') })),
+  );
+
+  app.post(
+    '/api/memory/relocate',
+    guard(async (request) => {
+      const raw = String(request.body?.target ?? '').trim();
+      const mode = request.body?.mode === 'adopt' ? 'adopt' : 'move';
+      if (raw.length === 0) {
+        return { error: 'invalid-target', message: 'a folder path is required' };
+      }
+
+      const target = path.resolve(raw);
+      const current = path.resolve(memoryRoot);
+
+      if (target.toLowerCase() === current.toLowerCase()) {
+        return { error: 'same-path', message: 'the memory is already in this folder' };
+      }
+      if (isInside(current, target)) {
+        throw new PathViolationError('the target cannot be inside the current memory folder');
+      }
+      if (isInside(target, current)) {
+        throw new PathViolationError('the target cannot contain the current memory folder');
+      }
+
+      const exists = fs.existsSync(target);
+
+      if (mode === 'adopt') {
+        if (!exists || !fs.existsSync(path.join(target, 'AGENTS.md'))) {
+          return {
+            error: 'not-a-memory-folder',
+            message: 'that folder does not contain a RecLastMem memory (AGENTS.md missing)',
+          };
+        }
+      } else {
+        if (exists && (await fsp.readdir(target)).length > 0) {
+          return { error: 'target-not-empty', message: 'choose an empty or new folder' };
+        }
+        await fsp.mkdir(path.dirname(target), { recursive: true });
+        await fsp.cp(current, target, { recursive: true });
+
+        if (!fs.existsSync(path.join(target, 'AGENTS.md'))) {
+          return { error: 'copy-failed', message: 'the memory could not be copied' };
+        }
+
+        try {
+          await fsp.rm(current, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch (error) {
+          const next = { ...state.config, memoryRoot: target };
+          await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+          state.config = next;
+          return {
+            copied: true,
+            moved: false,
+            target,
+            restartRequired: true,
+            warning: `copied, but the old folder could not be removed: ${error.message}`,
+          };
+        }
+      }
+
+      const next = { ...state.config, memoryRoot: target };
+      await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+      state.config = next;
+      logger?.info(`memory relocated to ${target} (${mode})`);
+
+      return {
+        moved: mode === 'move',
+        adopted: mode === 'adopt',
+        target,
+        restartRequired: true,
+      };
+    }),
+  );
+
+  app.post(
+    '/api/service/restart',
+    guard(async () => {
+      if (typeof state.restart !== 'function') {
+        return { restarting: false, message: 'restart is not available' };
+      }
+      setTimeout(() => {
+        state.restart().catch(() => {});
+      }, 300);
+      return { restarting: true };
+    }),
+  );
+
+  app.post(
+    '/api/system/open',
+    guard(async (request) => {
+      const target = request.body?.target === 'config' ? dirs.configDir : memoryRoot;
+      execFile('explorer.exe', [target], { windowsHide: true }, () => {});
+      return { opened: target };
+    }),
   );
 
   app.get(

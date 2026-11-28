@@ -17,13 +17,13 @@ export default function Health({ t, notify }) {
   }
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4">
       <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>
         {t('checkup')}
       </button>
 
       {report && (
-        <div className="panel rounded-lg border p-3">
+        <div className="card p-4">
           <div className="muted mb-2 text-xs">
             {report.summary.files} files · {report.summary.errors} errors · {report.summary.warnings} warnings
           </div>

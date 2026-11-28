@@ -48,6 +48,7 @@ export const api = {
   file: (path) => request(`/api/file?path=${encodeURIComponent(path)}`),
   saveFile: (path, content, mtimeMs) =>
     request('/api/file', { method: 'PUT', body: { path, content, mtimeMs } }),
+  search: (query) => request(`/api/search?q=${encodeURIComponent(query)}`),
   inboxToday: () => request('/api/inbox/today'),
   pending: () => request('/api/inbox/pending'),
   distillStart: () => request('/api/distill/start', { method: 'POST', body: {} }),
@@ -73,4 +74,7 @@ export const api = {
   deleteSecret: (name) => request(`/api/secrets/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   reset: (mode, confirm, force) =>
     request(`/api/reset/${mode}`, { method: 'POST', body: { confirm, force } }),
+  relocate: (target, mode) => request('/api/memory/relocate', { method: 'POST', body: { target, mode } }),
+  restart: () => request('/api/service/restart', { method: 'POST', body: {} }),
+  openFolder: (target = 'memory') => request('/api/system/open', { method: 'POST', body: { target } }),
 };

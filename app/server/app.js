@@ -42,6 +42,7 @@ export function createApp({
   repoRoot = path.resolve(import.meta.dirname, '..', '..'),
   credentials,
   scheduler,
+  restart,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   const memory = createMemoryService({ memoryRoot, logger });
@@ -60,6 +61,7 @@ export function createApp({
     config,
     credentials: credentialStore,
     scheduler: scheduler ?? null,
+    restart: restart ?? null,
   };
 
   registerMcpRoute(app, { service: memory, version, logger });
@@ -91,9 +93,15 @@ export function createApp({
 
   const distDir = path.join(repoRoot, 'app', 'client', 'dist');
   if (fs.existsSync(distDir)) {
-    app.register(fastifyStatic, { root: distDir, prefix: '/', wildcard: false });
+    // wildcard: true keeps serving new hashed assets after a rebuild; the SPA
+    // fallback below only catches navigation routes, never asset paths.
+    app.register(fastifyStatic, { root: distDir, prefix: '/' });
     app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith('/api') || request.url.startsWith('/mcp')) {
+      if (
+        request.url.startsWith('/api') ||
+        request.url.startsWith('/mcp') ||
+        request.url.startsWith('/assets/')
+      ) {
         return reply.code(404).send({ error: 'not-found' });
       }
       return reply.sendFile('index.html');

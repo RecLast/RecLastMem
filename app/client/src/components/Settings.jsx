@@ -340,6 +340,15 @@ export default function Settings({ t, settings, machineConfig, notify, onSaved, 
               {t('save')}
             </button>
           </div>
+          <label className="text-xs">
+            <span className="muted block">Memory repository URL (private)</span>
+            <input
+              className="input mt-1"
+              placeholder="https://github.com/<user>/<memory-repo>.git"
+              value={draft.git?.remoteUrl ?? ''}
+              onChange={(event) => patch('git', { remoteUrl: event.target.value })}
+            />
+          </label>
           <label className="flex items-center gap-2 text-xs">
             <input
               type="checkbox"

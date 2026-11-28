@@ -42,6 +42,25 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
     return typeof remotes === 'string' && remotes.split('\n').includes('origin');
   }
 
+  /** Applies the remote URL from settings, adding or updating origin. */
+  async function ensureRemote() {
+    const url = settings?.git?.remoteUrl;
+    if (typeof url !== 'string' || url.trim().length === 0) {
+      return;
+    }
+    const current = await commandRunner(memoryRoot, ['remote', 'get-url', 'origin'], {
+      allowFailure: true,
+    });
+    if (typeof current === 'string' && current.trim() === url.trim()) {
+      return;
+    }
+    if (typeof current === 'string') {
+      await commandRunner(memoryRoot, ['remote', 'set-url', 'origin', url.trim()]);
+    } else {
+      await commandRunner(memoryRoot, ['remote', 'add', 'origin', url.trim()]);
+    }
+  }
+
   return {
     async status() {
       if (!fs.existsSync(path.join(memoryRoot, '.git'))) {
@@ -186,6 +205,7 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
     },
 
     async push({ branch } = {}) {
+      await ensureRemote();
       if (!(await hasRemote())) {
         throw new GitError('no origin remote configured', 'no-remote');
       }
@@ -221,6 +241,7 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
 
     /** Remote summary used before destructive actions such as reset. */
     async remoteSummary() {
+      await ensureRemote();
       if (!(await hasRemote())) {
         return { hasRemote: false };
       }

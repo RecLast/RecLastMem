@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "general": {
+    "language": "en",
+    "theme": "dark"
+  },
+  "distill": {
+    "autoApply": "conflicts-only",
+    "confirmConflicts": true,
+    "maxFileLines": 200
+  },
+  "inbox": {
+    "agentLabels": ["opencode", "cursor", "antigravity", "codex", "claude", "other"]
+  },
+  "llm": {
+    "backend": "none",
+    "timeoutSeconds": 300
+  },
+  "routines": {
+    "daily": {
+      "enabled": true,
+      "time": "03:00",
+      "tasks": ["manifest", "health", "graphify"]
+    },
+    "weekly": {
+      "enabled": true,
+      "day": "sunday",
+      "time": "04:00",
+      "tasks": ["manifest", "health", "graphify", "backup"]
+    }
+  },
+  "projects": [],
+  "graphify": {
+    "enabled": false,
+    "snapshotMaxMb": 50
+  },
+  "git": {
+    "autoPushWeekly": false,
+    "requirePrivateRemote": true
+  }
+}

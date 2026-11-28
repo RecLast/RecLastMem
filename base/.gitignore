@@ -1,0 +1,14 @@
+# Temporary memory. Never backed up.
+inbox/
+proposals/
+
+# Temp and OS files
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Obsidian per-device state
+.obsidian/workspace*.json
+.obsidian/cache/
+.trash/

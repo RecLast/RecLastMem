@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+/**
+ * End-to-end check against a real server process and a throwaway memory root.
+ * Covers: first run, HTTP API, distillation, conflict resolution, archive.
+ *
+ * Usage: npm run e2e
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const repoRoot = path.resolve(import.meta.dirname, '..');
+const port = 47900 + Math.floor(Math.random() * 80);
+const base = `http://127.0.0.1:${port}`;
+
+let failures = 0;
+function check(name, condition, detail = '') {
+  if (condition) {
+    console.log(`PASS  ${name}`);
+  } else {
+    failures += 1;
+    console.log(`FAIL  ${name}${detail ? ` - ${detail}` : ''}`);
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForHealth(timeoutMs = 20000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const response = await fetch(`${base}/api/health`);
+      if (response.ok) {
+        return true;
+      }
+    } catch {
+      // Not up yet.
+    }
+    await sleep(300);
+  }
+  return false;
+}
+
+async function json(url, options = {}) {
+  const response = await fetch(`${base}${url}`, options);
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(`${url} -> ${response.status} ${JSON.stringify(body)}`);
+  }
+  return body;
+}
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'reclastmem-e2e-'));
+const memoryRoot = path.join(work, 'memory');
+const configDir = path.join(work, 'config');
+fs.mkdirSync(configDir, { recursive: true });
+fs.writeFileSync(
+  path.join(configDir, 'config.json'),
+  JSON.stringify(
+    { version: 1, memoryRoot, port, host: '127.0.0.1', language: 'en', theme: 'dark' },
+    null,
+    2,
+  ),
+  'utf8',
+);
+
+const server = spawn(process.execPath, [path.join(repoRoot, 'app', 'server', 'index.js')], {
+  cwd: repoRoot,
+  env: { ...process.env, RECLASTMEM_CONFIG_DIR: configDir, NODE_ENV: 'test' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+  windowsHide: true,
+});
+
+let stderr = '';
+server.stderr.on('data', (chunk) => {
+  stderr += chunk.toString();
+});
+
+try {
+  const healthy = await waitForHealth();
+  check('server starts and answers /api/health', healthy, stderr.slice(-400));
+  if (!healthy) {
+    throw new Error('server did not start');
+  }
+
+  const session = await json('/api/session');
+  const headers = { 'content-type': 'application/json', 'x-reclastmem-token': session.token };
+
+  check('first run initialises the memory root', fs.existsSync(path.join(memoryRoot, 'AGENTS.md')));
+  check('git repository created', fs.existsSync(path.join(memoryRoot, '.git')));
+  check(
+    'daily notes are ignored by git',
+    fs.readFileSync(path.join(memoryRoot, '.gitignore'), 'utf8').includes('inbox/'),
+  );
+
+  // 1. Agent writes a note (same file shape as memory_log).
+  fs.writeFileSync(
+    path.join(memoryRoot, 'inbox', '2026-11-27.md'),
+    '### 10:00 | cursor | demo\n- Auth: switch to JWT.\n',
+    'utf8',
+  );
+
+  const started = await json('/api/distill/start', { method: 'POST', headers, body: '{}' });
+  check('distill start freezes one batch', started.batches.length === 1, JSON.stringify(started));
+  const batch = started.batches[0]?.batch;
+  check('batch id is dated', /^2026-11-27-\d{3}$/.test(batch ?? ''), String(batch));
+
+  const detail = await json(`/api/distill/${batch}`);
+  check('batch content is readable', detail.content.includes('switch to JWT'));
+
+  // 2. Agent proposes a change (same shape as memory_propose output).
+  fs.writeFileSync(
+    path.join(memoryRoot, 'proposals', `${batch}.json`),
+    JSON.stringify({
+      batch,
+      status: 'pending',
+      changes: [
+        {
+          action: 'append',
+          target: 'departments/software/_base.md',
+          anchor: '## Review checklist',
+          content: '- [ ] Auth flow reviewed',
+          sources: ['inbox/2026-11-27.md#10:00'],
+        },
+      ],
+    }),
+    'utf8',
+  );
+
+  const applied = await json(`/api/distill/${batch}/apply`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ decisions: {} }),
+  });
+  check('proposal applies without conflicts', applied.complete === true, JSON.stringify(applied));
+  check(
+    'canonical file updated',
+    fs.readFileSync(path.join(memoryRoot, 'departments', 'software', '_base.md'), 'utf8').includes('Auth flow reviewed'),
+  );
+  check('batch removed after apply', !fs.existsSync(path.join(memoryRoot, 'inbox', 'processing', `${batch}.md`)));
+
+  // 3. Conflict path.
+  fs.writeFileSync(
+    path.join(memoryRoot, 'inbox', '2026-11-28.md'),
+    '### 09:00 | opencode | demo\n- Auth: use sessions instead.\n',
+    'utf8',
+  );
+  const second = await json('/api/distill/start', { method: 'POST', headers, body: '{}' });
+  const conflictBatch = second.batches[0]?.batch;
+
+  fs.writeFileSync(
+    path.join(memoryRoot, 'proposals', `${conflictBatch}.json`),
+    JSON.stringify({
+      batch: conflictBatch,
+      status: 'pending',
+      changes: [
+        {
+          action: 'append',
+          target: 'departments/software/_base.md',
+          anchor: '## Review checklist',
+          content: '- [ ] Session auth reviewed',
+          conflict: { existing: 'JWT auth reviewed', incoming: 'Session auth reviewed' },
+        },
+      ],
+    }),
+    'utf8',
+  );
+
+  const held = await json(`/api/distill/${conflictBatch}/apply`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ decisions: {} }),
+  });
+  check('conflict is held for a decision', held.complete === false && held.pending.length === 1);
+
+  const resolved = await json(`/api/distill/${conflictBatch}/apply`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ decisions: { 0: 'both' } }),
+  });
+  check('conflict resolution completes the batch', resolved.complete === true);
+  check(
+    'both decisions are kept',
+    fs.readFileSync(path.join(memoryRoot, 'departments', 'software', '_base.md'), 'utf8').includes('Conditional variant'),
+  );
+
+  const gitStatus = await json('/api/git/status');
+  check('git sees the memory changes', gitStatus.changes.length > 0, JSON.stringify(gitStatus.changes));
+
+  check('health checkup runs', (await json('/api/health/checkup', { method: 'POST', headers, body: '{}' })).summary.files > 0);
+
+  const page = await fetch(`${base}/`);
+  check('dashboard is served', page.ok && (await page.text()).includes('id="root"'));
+} catch (error) {
+  failures += 1;
+  console.log(`FAIL  unexpected error: ${error.message}`);
+  if (stderr) {
+    console.log(stderr.slice(-1000));
+  }
+} finally {
+  server.kill();
+  await sleep(300);
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+console.log(failures === 0 ? '\nE2E passed.' : `\n${failures} E2E check(s) failed.`);
+process.exit(failures === 0 ? 0 : 1);

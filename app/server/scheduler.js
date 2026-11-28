@@ -86,8 +86,8 @@ export function createScheduler({
   now = () => new Date(),
   intervalMs = TICK_MS,
 }) {
-  const daily = settings?.routines?.daily ?? { enabled: false };
-  const weekly = settings?.routines?.weekly ?? { enabled: false };
+  let daily = settings?.routines?.daily ?? { enabled: false };
+  let weekly = settings?.routines?.weekly ?? { enabled: false };
   let state = { lastDaily: null, lastWeekly: null, history: [] };
   let timer = null;
   let loaded = false;
@@ -180,6 +180,10 @@ export function createScheduler({
 
   return {
     tick,
+    reconfigure(nextSettings) {
+      daily = nextSettings?.routines?.daily ?? { enabled: false };
+      weekly = nextSettings?.routines?.weekly ?? { enabled: false };
+    },
     async history() {
       await load();
       return { lastDaily: state.lastDaily, lastWeekly: state.lastWeekly, history: state.history };

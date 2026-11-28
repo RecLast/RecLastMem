@@ -1,6 +1,7 @@
 ---
 type: rules
 scope: global
+owner: system
 status: active
 updated: 2026-11-28
 tags: [rules]

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -143,7 +144,19 @@ export function loadMachineConfig({ repoRoot, dirs }) {
     throw new ConfigError(`invalid config: ${validation.errors.join('; ')}`);
   }
 
+  if (typeof config.apiToken !== 'string' || config.apiToken.length < 16) {
+    config.apiToken = crypto.randomUUID().replace(/-/g, '');
+    saveMachineConfig(dirs, config);
+  }
+
   return { config, file: dirs.configFile };
+}
+
+/** Writes the machine config without exposing secrets in the repo. */
+export function saveMachineConfig(dirs, config) {
+  const { apiToken, ...rest } = config;
+  const payload = apiToken ? { ...rest, apiToken } : rest;
+  fs.writeFileSync(dirs.configFile, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 }
 
 const SETTINGS_FALLBACK = {

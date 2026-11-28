@@ -1,6 +1,7 @@
 ---
 type: protocol
 scope: global
+owner: system
 status: active
 updated: 2026-11-28
 trigger: manual-or-scheduled

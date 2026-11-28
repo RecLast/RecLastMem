@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --border: #e2e5ea;
+  --text: #171a1f;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  --danger: #dc2626;
+  --warn: #b45309;
+  --ok: #15803d;
+}
+
+.dark {
+  --bg: #0e1116;
+  --panel: #151a21;
+  --border: #232a34;
+  --text: #e6e9ee;
+  --muted: #9aa4b2;
+  --accent: #5b8cff;
+  --danger: #f87171;
+  --warn: #fbbf24;
+  --ok: #4ade80;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.panel {
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover {
+  border-color: var(--accent);
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.input,
+.select,
+.textarea {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 13px;
+  width: 100%;
+}
+.textarea {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  line-height: 1.55;
+  resize: none;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.tree-item:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tree-item.active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.badge {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+}
+
+.md h1 { font-size: 20px; font-weight: 600; margin: 16px 0 8px; }
+.md h2 { font-size: 17px; font-weight: 600; margin: 14px 0 6px; }
+.md h3 { font-size: 15px; font-weight: 600; margin: 12px 0 4px; }
+.md p { margin: 6px 0; line-height: 1.6; }
+.md ul { margin: 6px 0 6px 18px; list-style: disc; }
+.md li { margin: 2px 0; }
+.md code {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.md a { color: var(--accent); text-decoration: underline; }
+.md blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 10px;
+  color: var(--muted);
+  margin: 8px 0;
+}

@@ -1,10 +1,17 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { ensureMemoryRoot } from './bootstrap.js';
 import { loadMachineConfig, loadMemorySettings, resolveDirs } from './config.js';
+import { createGit } from './git.js';
+import { createDistillEngine } from './distill.js';
+import { createGraphify } from './graphify.js';
 import { acquireInstanceLock, assertPortAvailable } from './lock.js';
 import { createLogger } from './logger.js';
+import { createScheduler } from './scheduler.js';
+import { createTasks } from './tasks.js';
+import { createTray } from './tray.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
@@ -20,6 +27,11 @@ function readVersion() {
 function fail(message, code = 1) {
   process.stderr.write(`RecLastMem: ${message}\n`);
   process.exit(code);
+}
+
+function openDashboard(port) {
+  const url = `http://127.0.0.1:${port}`;
+  execFile('cmd', ['/c', 'start', '', url], { windowsHide: true }, () => {});
 }
 
 async function main() {
@@ -65,17 +77,34 @@ async function main() {
     fail(error.message, 4);
   }
 
+  const git = createGit({ memoryRoot: config.memoryRoot, settings, logger });
+  const graphify = createGraphify({ memoryRoot: config.memoryRoot, settings, logger });
+  const tasks = createTasks({ memoryRoot: config.memoryRoot, settings, git, graphify, logger });
+  const scheduler = createScheduler({
+    settings,
+    stateFile: path.join(dirs.configDir, 'scheduler.json'),
+    handlers: { daily: tasks.daily, weekly: tasks.weekly },
+    logger,
+  });
+
   const app = createApp({
     memoryRoot: config.memoryRoot,
     config,
     settings,
     logger,
     version: readVersion(),
+    dirs,
+    repoRoot,
+    scheduler,
   });
+
+  let tray = null;
 
   const shutdown = async (signal) => {
     logger.info(`shutting down (${signal})`);
     try {
+      scheduler.stop();
+      await tray?.close();
       await app.close();
     } finally {
       lock.release();
@@ -88,6 +117,34 @@ async function main() {
 
   try {
     await app.listen({ port: config.port, host: config.host });
+    scheduler.start();
+
+    fs.writeFileSync(path.join(dirs.configDir, '.initialized'), new Date().toISOString(), 'utf8');
+
+    if (process.platform === 'win32' && config.tray !== false) {
+      tray = await createTray({
+        port: config.port,
+        iconPath: path.join(repoRoot, 'app', 'server', 'assets', 'tray.ico'),
+        logger,
+        actions: {
+          openDashboard: () => openDashboard(config.port),
+          distill: async () => {
+            const engine = createDistillEngine({
+              memoryRoot: config.memoryRoot,
+              settings,
+              logger,
+            });
+            const result = await engine.start();
+            logger.info(`tray: distillation started (${result.batches.length} batches)`);
+          },
+          push: async () => {
+            await git.push();
+          },
+          quit: () => shutdown('tray'),
+        },
+      });
+    }
+
     logger.info(`listening on http://${config.host}:${config.port}`);
     if (memory.created) {
       logger.info(`first run: memory initialized at ${memory.root}`);

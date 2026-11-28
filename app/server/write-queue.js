@@ -83,8 +83,13 @@ export class FileStore {
 
   /** Appends a block and guarantees exactly one blank line between blocks. */
   async appendBlock(relativePath, block) {
+    const target = this.resolve(relativePath);
     const normalized = block.trimEnd();
-    return this.append(relativePath, `\n${normalized}\n`);
+    return this.queue.enqueue(async () => {
+      const existing = (await readIfExists(target)) ?? '';
+      const separator = existing.length === 0 ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+      await atomicWrite(target, `${existing}${separator}${normalized}\n`);
+    });
   }
 
   async remove(relativePath) {

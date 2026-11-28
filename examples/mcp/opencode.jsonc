@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "reclastmem": {
+        "type": "remote",
+        "url": "http://127.0.0.1:47831/mcp",
+        "oauth": false,
+        // Skip the 2026-07-28 probe; this server speaks protocol 2025-11-25.
+        "protocol": "legacy"
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "reclastmem": {
+      "url": "http://127.0.0.1:47831/mcp"
+    }
+  }
+}

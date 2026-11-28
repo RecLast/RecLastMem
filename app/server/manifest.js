@@ -5,7 +5,7 @@ import { toPosix } from './paths.js';
 
 export const CANONICAL_DIRS = ['system', 'departments', 'projects'];
 
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'graphify',
   '_template',
   '_trash',

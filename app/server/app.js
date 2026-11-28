@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify from 'fastify';
 import { parseJson } from './json.js';
+import { registerMcpRoute } from './mcp-http.js';
+import { createMemoryService } from './memory-tools.js';
 
 const startedAt = Date.now();
 
@@ -11,6 +13,9 @@ const startedAt = Date.now();
  */
 export function createApp({ memoryRoot, config, settings, logger, version = '0.0.0' }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
+  const memory = createMemoryService({ memoryRoot, logger });
+
+  registerMcpRoute(app, { service: memory, version, logger });
 
   app.get('/api/health', async () => {
     let manifest = null;

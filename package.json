@@ -15,11 +15,13 @@
     "lint": "eslint .",
     "manifest": "node scripts/build-manifest.js",
     "health": "node scripts/health-check.js",
-    "selftest": "node scripts/selftest.js"
+    "selftest": "node scripts/selftest.js",
+    "mcp": "node app/server/mcp-stdio.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "fastify": "^5.12.8"
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "eslint": "^10.16.0"

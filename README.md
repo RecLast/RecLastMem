@@ -200,7 +200,9 @@ Before pushing, the service:
 - Mutating HTTP endpoints require a per-machine token; it is generated on first run
   and stored in `%APPDATA%\RecLastMem\config.json`.
 - Secrets are encrypted with Windows DPAPI in `%APPDATA%\RecLastMem\secrets.json`.
-  They are never returned by the API and never written to the memory repository.
+  The repository only ships an empty `secrets.example.json`; the real file is created
+  on first run and never leaves the machine. Values are never returned by the API and
+  never written to the memory repository.
 - Passwords, API keys, tokens, IBAN, card/ID numbers and home addresses are rejected
   on every write path.
 - The public repository never contains memory content. Your memory is a separate,

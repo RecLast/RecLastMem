@@ -8,8 +8,10 @@ dist/
 build/
 out/
 
-# Local machine configuration (never committed)
+# Local machine configuration and secrets (never committed)
 config.json
+secrets.json
+secrets.json
 *.local.json
 .env
 .env.*
@@ -33,3 +35,4 @@ desktop.ini
 # Build output for the packaged app
 .build/
 release/
+

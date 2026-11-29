@@ -170,6 +170,7 @@
       "pending": "Bekleyen batch'ler",
       "batch": "Bir damıtma batch'ini okur",
       "propose": "Damıtma önerileri yazar",
+      "scan": "Proje klasörünü kaydeder ve kod haritasını çıkarır",
       "graph": "Projenin Graphify raporu"
     }
   },
@@ -247,6 +248,11 @@
     "goal": "Hedef",
     "addDepartment": "Departman ekle",
     "addProject": "Proje ekle",
+    "scanTitle": "Var olan projeyi tara",
+    "scanHint": "Proje klasörünü göster. Ad, teknoloji ve dosya sayısı algılanır, ilk kod haritası çıkarılır. Hiçbir şey kopyalanmaz veya değiştirilmez.",
+    "scanButton": "Tara ve ekle",
+    "scanRunning": "Taranıyor...",
+    "scanDone": "{name} eklendi ({files} dosya).",
     "codeMaps": "Kod haritaları",
     "codePathHint": "Makineye özel yol. Hafıza deposuna işlenmez.",
     "archiveConfirm": "\"{name}\" arşive taşınsın mı? Sonra geri alınabilir.",

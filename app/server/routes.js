@@ -14,6 +14,7 @@ import { runHealthCheck } from './health.js';
 import { writeManifest } from './manifest.js';
 import { createMemoryService } from './memory-tools.js';
 import { ProjectError, createProjectsService } from './projects.js';
+import { ScanError, scanProject } from './project-scan.js';
 import { PathViolationError, resolveInside, toPosix } from './paths.js';
 import {
   RelocateError,
@@ -204,6 +205,38 @@ export function registerApiRoutes(app, ctx) {
   app.get(
     '/api/projects',
     guard(async () => projects().list({ codePaths: state.config.projectPaths ?? {} })),
+  );
+
+  app.post(
+    '/api/projects/scan',
+    guard(async (request) => {
+      try {
+        const result = await scanProject({
+          memoryRoot,
+          targetPath: request.body?.path,
+          name: request.body?.name,
+          goal: request.body?.goal,
+          departments: request.body?.departments ?? ['software'],
+          runGraphify: request.body?.graphify !== false,
+          projects: projects(),
+          graphify: graphify(),
+          saveProjectPath: async (slug, codePath) => {
+            const projectPaths = { ...(state.config.projectPaths ?? {}), [slug]: codePath };
+            const next = { ...state.config, projectPaths };
+            await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+            state.config = next;
+          },
+          logger,
+        });
+        await writeManifest(memoryRoot);
+        return result;
+      } catch (error) {
+        if (error instanceof ScanError || error instanceof ProjectError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
   );
 
   app.post(

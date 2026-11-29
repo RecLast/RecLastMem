@@ -11,6 +11,7 @@ const TOOLS = [
   ['memory_inbox_pending', 'connect.tools.pending'],
   ['memory_read_batch', 'connect.tools.batch'],
   ['memory_propose', 'connect.tools.propose'],
+  ['project_scan', 'connect.tools.scan'],
   ['graph_summary', 'connect.tools.graph'],
 ];
 

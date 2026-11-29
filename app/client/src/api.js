@@ -90,6 +90,7 @@ export const api = {
   archiveDepartment: (id) => request(`/api/departments/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
   restoreDepartment: (id) => request(`/api/departments/${encodeURIComponent(id)}/restore`, { method: 'POST', body: {} }),
   projects: () => request('/api/projects'),
+  scanProject: (body) => request('/api/projects/scan', { method: 'POST', body }),
   createProject: (body) => request('/api/projects', { method: 'POST', body }),
   updateProject: (slug, body) => request(`/api/projects/${encodeURIComponent(slug)}`, { method: 'PUT', body }),
   archiveProject: (slug) => request(`/api/projects/${encodeURIComponent(slug)}/archive`, { method: 'POST', body: {} }),

@@ -170,6 +170,7 @@
       "pending": "Pending batches",
       "batch": "Read a distillation batch",
       "propose": "Write distillation proposals",
+      "scan": "Register a project folder and build its code map",
       "graph": "Graphify report for a project"
     }
   },
@@ -247,6 +248,11 @@
     "goal": "Goal",
     "addDepartment": "Add department",
     "addProject": "Add project",
+    "scanTitle": "Scan an existing project",
+    "scanHint": "Point at the project folder. Name, stack and file count are detected, and the first code map is built. Nothing is copied or modified.",
+    "scanButton": "Scan and add",
+    "scanRunning": "Scanning...",
+    "scanDone": "{name} added ({files} files).",
     "codeMaps": "Code maps",
     "codePathHint": "Machine-specific path. Not committed to the memory repository.",
     "archiveConfirm": "Move \"{name}\" to the archive? It can be restored later.",

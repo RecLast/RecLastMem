@@ -330,7 +330,7 @@ try {
   check('the agent is recorded on the dashboard', clients.clients?.some((entry) => entry.name === 'cursor'));
 
   const selfTest = await json('/api/mcp/test', { method: 'POST', body: '{}' });
-  check('the built-in connection test passes', selfTest.ok === true && selfTest.tools?.length === 9);
+  check('the built-in connection test passes', selfTest.ok === true && selfTest.tools?.includes('project_scan'));
 } catch (error) {
   failures += 1;
   console.log(`FAIL  unexpected error: ${error.message}`);

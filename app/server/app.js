@@ -7,10 +7,14 @@ import fastifyStatic from '@fastify/static';
 import { TOKEN_SECRET_NAME, tokensMatch } from './api-token.js';
 import { createClientRegistry } from './clients.js';
 import { createCredentialStore } from './credentials.js';
+import { createGraphify } from './graphify.js';
+import { createProjectsService } from './projects.js';
+import { scanProject } from './project-scan.js';
 import { resolveDirs } from './config.js';
+import { atomicWrite } from './atomic.js';
 import { parseJson } from './json.js';
 import { registerMcpRoute } from './mcp-http.js';
-import { runMcpSelfTest } from './self-test.js';
+import { runMcpSelfTest } from './mcp-self-test.js';
 import { createMemoryService } from './memory-tools.js';
 import { registerApiRoutes } from './routes.js';
 
@@ -138,7 +142,42 @@ export function createApp({
     }
   });
 
-  registerMcpRoute(app, { service: memory, version, logger, clients });
+  async function persistProjectPath(slug, codePath) {
+    const projectPaths = { ...(state.config.projectPaths ?? {}), [slug]: codePath };
+    const next = { ...state.config, projectPaths };
+    await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+    state.config = next;
+  }
+
+  const scanProjectHandler = (args) =>
+    scanProject({
+      memoryRoot,
+      targetPath: args?.path,
+      name: args?.name,
+      goal: args?.goal,
+      departments: args?.departments ?? ['software'],
+      runGraphify: args?.graphify !== false,
+      projects: createProjectsService({
+        memoryRoot,
+        templateDir: path.join(repoRoot, 'base', 'projects', '_template'),
+      }),
+      graphify: createGraphify({
+        memoryRoot,
+        settings: state.settings,
+        projectPaths: state.config.projectPaths ?? {},
+        logger,
+      }),
+      saveProjectPath: persistProjectPath,
+      logger,
+    });
+
+  registerMcpRoute(app, {
+    service: memory,
+    version,
+    logger,
+    clients,
+    scanProject: scanProjectHandler,
+  });
   registerApiRoutes(app, { memoryRoot, dirs, state, logger, version, repoRoot });
 
   app.get('/api/health', async () => {

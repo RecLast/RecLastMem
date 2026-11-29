@@ -197,6 +197,8 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [scan, setScan] = useState({ path: '', name: '', departments: ['software'] });
+  const [scanning, setScanning] = useState(false);
 
   const refresh = useCallback(async () => {
     const [projects, departmentsData] = await Promise.all([api.projects(), api.departments()]);
@@ -279,6 +281,31 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
       notify(error.message, 'error');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function runScan() {
+    setScanning(true);
+    try {
+      const result = await api.scanProject({
+        path: scan.path,
+        name: scan.name || undefined,
+        departments: scan.departments,
+      });
+      if (result.error) {
+        notify(result.message, 'error');
+        return;
+      }
+      notify(
+        t('manage.scanDone', { name: result.name, files: result.files }),
+        result.graphify?.ok ? 'ok' : 'warn',
+      );
+      setScan({ path: '', name: '', departments: ['software'] });
+      await refresh();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setScanning(false);
     }
   }
 
@@ -382,6 +409,53 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
             )}
           </div>
         ))}
+
+        <div
+          className="rounded-lg border p-3"
+          style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}
+        >
+          <div className="mb-2">
+            <div className="section-title">{t('manage.scanTitle')}</div>
+            <p className="field-hint">{t('manage.scanHint')}</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
+            <input
+              className="input font-mono text-[12px]"
+              placeholder="D:\\Projeler\\my-project"
+              value={scan.path}
+              onChange={(event) => setScan({ ...scan, path: event.target.value })}
+              spellCheck={false}
+            />
+            <input
+              className="input"
+              placeholder={t('manage.name')}
+              value={scan.name}
+              onChange={(event) => setScan({ ...scan, name: event.target.value })}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={runScan}
+              disabled={scanning || scan.path.trim().length === 0}
+            >
+              {scanning ? t('manage.scanRunning') : t('manage.scanButton')}
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {departments.map((department) => (
+              <label key={department.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={scan.departments.includes(department.id)}
+                  onChange={() =>
+                    setScan({ ...scan, departments: toggleDepartment(scan.departments, department.id) })
+                  }
+                />
+                {department.name}
+              </label>
+            ))}
+          </div>
+        </div>
 
         <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2" style={{ borderColor: 'var(--border)' }}>
           <Field label={t('settings.projectSlug')}>

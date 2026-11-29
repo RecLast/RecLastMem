@@ -31,7 +31,7 @@ function guarded(handler) {
  * Builds the MCP server with the tool set described in the plan.
  * Tool descriptions are kept short: every character here costs model context.
  */
-export function createMcpServer({ service, version = '0.1.0' }) {
+export function createMcpServer({ service, version = '0.1.0', scanProject }) {
   const server = new McpServer({ name: 'reclastmem', version }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
@@ -161,6 +161,25 @@ export function createMcpServer({ service, version = '0.1.0' }) {
     },
     guarded((args) => service.propose(args)),
   );
+
+  if (typeof scanProject === 'function') {
+    server.registerTool(
+      'project_scan',
+      {
+        title: 'Register and scan a project',
+        description:
+          'Register the current workspace folder as a project and run the first code-map scan. Use the absolute workspace root path.',
+        inputSchema: {
+          path: z.string().describe('Absolute path of the project folder'),
+          name: z.string().optional(),
+          goal: z.string().optional(),
+          departments: z.array(z.string()).optional(),
+          graphify: z.boolean().optional().describe('Run the code-map scan (default true)'),
+        },
+      },
+      guarded((args) => scanProject(args)),
+    );
+  }
 
   server.registerTool(
     'graph_summary',

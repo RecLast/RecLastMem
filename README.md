@@ -217,6 +217,38 @@ Both actions take a backup under `%APPDATA%\RecLastMem\backups\` first. If a rem
 backup is configured, the service compares histories and warns when they differ.
 Type `RESET` or `RESET ALL` to confirm.
 
+## Background mode and the Windows build
+
+Build a standalone Windows build (Node SEA, no Node install required on the target):
+
+```powershell
+npm run build           # dashboard bundle
+npm run build:exe       # release/RecLastMem
+```
+
+`release/RecLastMem/` contains:
+
+| File | Purpose |
+|------|---------|
+| `RecLastMem.exe` | The service with the server bundled |
+| `Start-RecLastMem.vbs` | Windowless start (recommended) |
+| `Stop-RecLastMem.bat` | Stops the service and clears the lock |
+| `base/`, `app/client/dist/` | Memory template and dashboard assets |
+| `app/server/tray.ps1` | Tray icon script |
+
+The tray icon appears in the notification area. Double-click opens the dashboard;
+the menu can open the memory folder or stop the service. The tray closes itself
+when the service stops.
+
+Enable start with Windows for the packaged app:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
+```
+
+Runtime data always stays in `%APPDATA%\RecLastMem` (config, logs, encrypted
+token), independently of where the app folder lives.
+
 ## Development
 
 ```powershell

@@ -30,6 +30,8 @@ export default [
   {
     ignores: [
       'node_modules/**',
+      '.build/**',
+      'release/**',
       '**/dist/**',
       '**/build/**',
       'base/**',

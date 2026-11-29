@@ -96,6 +96,9 @@ export function createApp({
     openExternal:
       openExternal ??
       (async (target, kind = 'uri') => {
+        if (kind === 'folder' && !fs.existsSync(target)) {
+          throw new Error(`folder not found: ${target}`);
+        }
         if (kind === 'folder') {
           execFile('explorer.exe', [target], { windowsHide: true }, () => {});
         } else {

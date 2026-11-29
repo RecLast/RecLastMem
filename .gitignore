@@ -29,3 +29,7 @@ desktop.ini
 
 # Project memory root must never be inside this repo
 .reclastmem/
+
+# Build output for the packaged app
+.build/
+release/

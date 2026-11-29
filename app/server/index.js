@@ -17,7 +17,23 @@ import { createScheduler } from './scheduler.js';
 import { createTasks } from './tasks.js';
 import { createTray } from './tray.js';
 
-const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+/**
+ * In development the app lives in a repository checkout. In the packaged .exe
+ * the resources (base/, app/client/dist) sit next to the executable.
+ */
+function resolveRepoRoot() {
+  if (process.env.RECLASTMEM_HOME) {
+    return path.resolve(process.env.RECLASTMEM_HOME);
+  }
+  const exeDir = path.dirname(process.execPath);
+  const isPackaged = path.basename(process.execPath).toLowerCase() !== 'node.exe';
+  if (isPackaged && fs.existsSync(path.join(exeDir, 'base'))) {
+    return exeDir;
+  }
+  return path.resolve(import.meta.dirname, '..', '..');
+}
+
+const repoRoot = resolveRepoRoot();
 
 function readVersion() {
   try {
@@ -204,7 +220,9 @@ async function main() {
     if (process.platform === 'win32' && config.tray !== false) {
       tray = await createTray({
         port: config.port,
+        memoryRoot: config.memoryRoot,
         iconPath: path.join(repoRoot, 'app', 'server', 'assets', 'tray.ico'),
+        scriptPath: path.join(repoRoot, 'app', 'server', 'tray.ps1'),
         logger,
         actions: {
           openDashboard: () => openDashboard(config.port),

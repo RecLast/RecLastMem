@@ -20,7 +20,8 @@
     "build": "vite build --config app/client/vite.config.js",
     "client": "vite --config app/client/vite.config.js",
     "e2e": "node scripts/e2e.js",
-    "bench": "node scripts/bench.js"
+    "bench": "node scripts/bench.js",
+    "build:exe": "node scripts/build-exe.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
@@ -33,11 +34,10 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
+    "postject": "^1.0.0-alpha.6",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
-  },
-  "optionalDependencies": {
-    "systray2": "^2.1.4"
   }
 }

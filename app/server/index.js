@@ -16,6 +16,7 @@ import { migrateLegacyProjects } from './migrate-projects.js';
 import { createScheduler } from './scheduler.js';
 import { createTasks } from './tasks.js';
 import { createTray } from './tray.js';
+import { createUpdateChecker } from './update-check.js';
 
 /**
  * In development the app lives in a repository checkout. In the packaged .exe
@@ -167,6 +168,12 @@ async function main() {
   });
   logger.info(`api token storage: ${tokenStorage}`);
 
+  const updateChecker = createUpdateChecker({
+    currentVersion: readVersion(),
+    cacheFile: path.join(dirs.configDir, 'state', 'update.json'),
+    logger,
+  });
+
   const app = createApp({
     memoryRoot: config.memoryRoot,
     config,
@@ -176,6 +183,7 @@ async function main() {
     dirs,
     repoRoot,
     scheduler,
+    updateChecker,
     restart: () => restartRef.current?.(),
     credentials,
     apiToken,

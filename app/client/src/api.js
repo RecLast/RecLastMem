@@ -73,6 +73,7 @@ export const api = {
   gitPush: () => request('/api/git/push', { method: 'POST', body: {} }),
   checkup: () => request('/api/health/checkup', { method: 'POST', body: {} }),
   clients: () => request('/api/clients'),
+  updateCheck: (force = false) => request(`/api/update/check${force ? '?force=1' : ''}`),
   testMcp: () => request('/api/mcp/test', { method: 'POST', body: {} }),
   openClientFolder: (client) => request('/api/system/open-client', { method: 'POST', body: { client } }),
   obsidian: () => request('/api/obsidian'),

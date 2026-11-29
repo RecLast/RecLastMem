@@ -67,6 +67,7 @@ export function createApp({
   apiToken,
   openExternal,
   selfTest,
+  updateChecker,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   const memory = createMemoryService({ memoryRoot, logger });
@@ -107,6 +108,7 @@ export function createApp({
       }),
     clients,
     runSelfTest: selfTest ?? runMcpSelfTest,
+    update: updateChecker ?? null,
     async persistToken(token) {
       await credentialStore.set(TOKEN_SECRET_NAME, token);
     },

@@ -866,5 +866,15 @@ export function registerApiRoutes(app, ctx) {
     }),
   );
 
+  app.get(
+    '/api/update/check',
+    guard(async (request) => {
+      if (!state.update) {
+        return { enabled: false, current: version, updateAvailable: false };
+      }
+      return state.update.check({ force: request.query?.force === '1' });
+    }),
+  );
+
   app.get('/api/version', async () => ({ version }));
 }

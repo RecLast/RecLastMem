@@ -65,7 +65,10 @@
     "noClients": "No agent has connected yet.",
     "lastSeen": "last seen",
     "codeMap": "Code maps",
-    "noCodeMap": "No project has a code path yet. Add one in Settings, Projects."
+    "noCodeMap": "No project has a code path yet. Add one in Settings, Projects.",
+    "updateTitle": "Update available",
+    "updateBody": "Version {latest} is available. You are on {current}.",
+    "updateAction": "Open the release page"
   },
   "tree": {
     "noFiles": "No files yet.",

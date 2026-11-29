@@ -65,7 +65,10 @@
     "noClients": "Henüz ajan bağlanmadı.",
     "lastSeen": "son görülme",
     "codeMap": "Kod haritaları",
-    "noCodeMap": "Henüz kod yolu olan proje yok. Ayarlar, Projeler bölümünden ekle."
+    "noCodeMap": "Henüz kod yolu olan proje yok. Ayarlar, Projeler bölümünden ekle.",
+    "updateTitle": "Güncelleme var",
+    "updateBody": "{latest} sürümü hazır. Sen {current} sürümündesin.",
+    "updateAction": "Sürüm sayfasını aç"
   },
   "tree": {
     "noFiles": "Henüz dosya yok.",

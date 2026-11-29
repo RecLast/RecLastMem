@@ -60,6 +60,7 @@ that keeps permanent memory consistent.
 | 🔐 **Local only** | Listens on `127.0.0.1`, Host/Origin guard, per-machine API token |
 | 🧾 **Private backup** | Commit and push distilled memory only; private-repo check before push |
 | 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, single-file EXE |
+| ⬆️ **Update check** | Dashboard notices a newer GitHub Release and links to it; no silent replacement |
 | 🌍 **EN / TR** | English default, Turkish available; rules stay in English for token efficiency |
 | 🕸️ **Optional code maps** | Graphify snapshots per project, restored when a project moves |
 
@@ -251,6 +252,27 @@ opens the memory folder or stops the service. The tray exits when the service st
 # Start with Windows (packaged app)
 powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 ```
+
+### Releases & updates
+
+| Command | Output |
+|---------|--------|
+| `npm run build:release` | `release/RecLastMem-v1.0.0-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.0.0.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+
+The dashboard checks GitHub Releases every six hours and shows an **Update available**
+card with a link to the release page. It never replaces files silently: downloading and
+installing stays a user action (no code signing yet).
+
+Publishing a release:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The tag starts the `release` workflow, which builds the executable on Windows, zips it,
+and attaches the zip plus checksums to the GitHub Release.
 
 ---
 

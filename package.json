@@ -1,6 +1,6 @@
 {
   "name": "reclastmem",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Local-first memory system for AI coding agents.",
   "license": "AGPL-3.0-only",
@@ -21,7 +21,9 @@
     "client": "vite --config app/client/vite.config.js",
     "e2e": "node scripts/e2e.js",
     "bench": "node scripts/bench.js",
-    "build:exe": "node scripts/build-exe.mjs"
+    "build:exe": "node scripts/build-exe.mjs",
+    "build:release": "node scripts/build-release.mjs",
+    "build:installer": "powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

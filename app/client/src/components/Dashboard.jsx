@@ -42,6 +42,7 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate,
   const [graphify, setGraphify] = useState(null);
   const [routines, setRoutines] = useState(null);
   const [obsidian, setObsidian] = useState(null);
+  const [update, setUpdate] = useState(null);
 
   const refresh = useCallback(async () => {
     const [pendingData, clientsData, graphData, routinesData, obsidianData] = await Promise.all([
@@ -56,6 +57,12 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate,
     setGraphify(graphData);
     setRoutines(routinesData);
     setObsidian(obsidianData);
+
+    // Update checks are best-effort and never block the dashboard.
+    api
+      .updateCheck()
+      .then(setUpdate)
+      .catch(() => setUpdate(null));
   }, []);
 
   useEffect(() => {
@@ -114,6 +121,28 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate,
           </div>
         </Section>
       </div>
+
+      {update?.updateAvailable && (
+        <div
+          className="card"
+          style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}
+        >
+          <Section
+            title={t('dashboard.updateTitle')}
+            description={t('dashboard.updateBody', {
+              latest: update.latest,
+              current: update.current,
+            })}
+            actions={
+              update.url && (
+                <a className="btn btn-primary" href={update.url} target="_blank" rel="noreferrer">
+                  {t('dashboard.updateAction')}
+                </a>
+              )
+            }
+          />
+        </div>
+      )}
 
       <div className="card">
         <Section title={t('dashboard.quick')}>

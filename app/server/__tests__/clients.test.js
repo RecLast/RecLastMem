@@ -72,6 +72,7 @@ test('the API exposes clients and the obsidian state', async () => {
 
   const config = { version: 1, memoryRoot: root, port: 47866, host: '127.0.0.1' };
   const settings = JSON.parse(fs.readFileSync(path.join(root, 'system', 'settings.json'), 'utf8'));
+  const opened = [];
   const app = createApp({
     memoryRoot: root,
     config,
@@ -80,6 +81,22 @@ test('the API exposes clients and the obsidian state', async () => {
     repoRoot,
     apiToken: TOKEN,
     credentials: null,
+    openExternal: async (value, kind) => { opened.push({ value, kind }); },
+    selfTest: async () => ({
+      ok: true,
+      ms: 1,
+      tools: [
+        'memory_index',
+        'memory_list',
+        'memory_read',
+        'memory_search',
+        'memory_log',
+        'memory_inbox_pending',
+        'memory_read_batch',
+        'memory_propose',
+        'graph_summary',
+      ],
+    }),
   });
   const client = testClient(app, { token: TOKEN, port: 47866 });
 
@@ -113,6 +130,26 @@ test('the API exposes clients and the obsidian state', async () => {
     const list = clients.json().clients;
     assert.equal(list.some((entry) => entry.name === 'cursor'), true);
 
+    const selfTest = await client.inject({ method: 'POST', url: '/api/mcp/test', payload: {} });
+    assert.equal(selfTest.json().ok, true);
+    assert.equal(selfTest.json().tools.length, 9);
+    assert.equal(selfTest.json().tools.includes('memory_log'), true);
+
+    const unknownClient = await client.inject({
+      method: 'POST',
+      url: '/api/system/open-client',
+      payload: { client: 'not-a-client' },
+    });
+    assert.equal(unknownClient.json().error, 'unknown-client');
+
+    const knownClient = await client.inject({
+      method: 'POST',
+      url: '/api/system/open-client',
+      payload: { client: 'cursor' },
+    });
+    assert.match(knownClient.json().folder, /\.cursor$/);
+    assert.equal(opened.some((entry) => entry.kind === 'folder'), true);
+
     const obsidian = await client.inject({ method: 'GET', url: '/api/obsidian' });
     assert.equal(obsidian.json().enabled, false);
     assert.equal(typeof obsidian.json().installed, 'boolean');
@@ -122,8 +159,11 @@ test('the API exposes clients and the obsidian state', async () => {
       url: '/api/system/open',
       payload: { target: 'obsidian' },
     });
-    // The base template contains .obsidian, so the call is accepted.
+    // The base template contains .obsidian, so the call is accepted, and the
+    // injected opener records it instead of launching Obsidian.
     assert.equal(openObsidian.json().error, undefined);
+    assert.equal(opened.length, 2);
+    assert.match(opened[1].value, /^obsidian:\/\/open\?path=/);
   } finally {
     await app.close();
     fs.rmSync(parent, { recursive: true, force: true });

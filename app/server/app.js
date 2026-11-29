@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { createCredentialStore } from './credentials.js';
 import { resolveDirs } from './config.js';
 import { parseJson } from './json.js';
 import { registerMcpRoute } from './mcp-http.js';
+import { runMcpSelfTest } from './self-test.js';
 import { createMemoryService } from './memory-tools.js';
 import { registerApiRoutes } from './routes.js';
 
@@ -59,6 +61,8 @@ export function createApp({
   scheduler,
   restart,
   apiToken,
+  openExternal,
+  selfTest,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   const memory = createMemoryService({ memoryRoot, logger });
@@ -84,7 +88,18 @@ export function createApp({
     scheduler: scheduler ?? null,
     restart: restart ?? null,
     apiToken: apiToken ?? '',
+    // Injected so tests never launch real applications.
+    openExternal:
+      openExternal ??
+      (async (target, kind = 'uri') => {
+        if (kind === 'folder') {
+          execFile('explorer.exe', [target], { windowsHide: true }, () => {});
+        } else {
+          execFile('cmd', ['/c', 'start', '', target], { windowsHide: true }, () => {});
+        }
+      }),
     clients,
+    runSelfTest: selfTest ?? runMcpSelfTest,
     async persistToken(token) {
       await credentialStore.set(TOKEN_SECRET_NAME, token);
     },

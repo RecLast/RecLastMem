@@ -11,6 +11,17 @@ const LIMIT = 50;
  */
 export function createClientRegistry({ file, now = () => new Date() }) {
   let cache = null;
+  // Serialises read-modify-write cycles: record() and list() must not race.
+  let queue = Promise.resolve();
+
+  function run(task) {
+    const result = queue.then(task);
+    queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
 
   async function load() {
     if (cache) {
@@ -36,7 +47,8 @@ export function createClientRegistry({ file, now = () => new Date() }) {
   }
 
   return {
-    async record({ name, version, tool }) {
+    record({ name, version, tool }) {
+      return run(async () => {
       const data = await load();
       const label = String(name ?? 'unknown').slice(0, 64);
       const stamp = now().toISOString();
@@ -64,11 +76,14 @@ export function createClientRegistry({ file, now = () => new Date() }) {
       data.clients.sort((a, b) => String(b.lastSeen).localeCompare(String(a.lastSeen)));
       data.clients = data.clients.slice(0, LIMIT);
       await save();
+      });
     },
 
-    async list() {
-      const data = await load();
-      return data.clients;
+    list() {
+      return run(async () => {
+        const data = await load();
+        return data.clients;
+      });
     },
   };
 }

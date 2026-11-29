@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -6,6 +5,7 @@ import { atomicWrite, readIfExists } from './atomic.js';
 import { parseJson } from './json.js';
 import { TOKEN_SECRET_NAME, generateToken } from './api-token.js';
 import { updateGeneralSettings, validateGeneral } from './general-settings.js';
+import { ClientPathError, ensureClientFolder } from './client-paths.js';
 import { DepartmentError, createDepartmentsService } from './departments.js';
 import { createDistillEngine, DistillError } from './distill.js';
 import { GitError, createGit } from './git.js';
@@ -646,14 +646,35 @@ export function registerApiRoutes(app, ctx) {
         }
         // Obsidian URI scheme, documented at help.obsidian.md/Using+obsidian+URI.
         const uri = `obsidian://open?path=${encodeURIComponent(memoryRoot)}`;
-        execFile('cmd', ['/c', 'start', '', uri], { windowsHide: true }, () => {});
+        await state.openExternal(uri);
         return { opened: uri };
       }
 
       const target = request.body?.target === 'config' ? dirs.configDir : memoryRoot;
-      execFile('explorer.exe', [target], { windowsHide: true }, () => {});
+      await state.openExternal(target, 'folder');
       return { opened: target };
     }),
+  );
+
+  app.post(
+    '/api/system/open-client',
+    guard(async (request) => {
+      try {
+        const info = ensureClientFolder({ client: String(request.body?.client ?? '') });
+        await state.openExternal(info.folder, 'folder');
+        return info;
+      } catch (error) {
+        if (error instanceof ClientPathError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.post(
+    '/api/mcp/test',
+    guard(async () => state.runSelfTest({ port: state.config.port, token: state.apiToken })),
   );
 
   app.get(

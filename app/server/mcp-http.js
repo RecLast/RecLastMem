@@ -7,6 +7,10 @@ function describe(body) {
   }
   if (body.method === 'initialize') {
     const info = body.params?.clientInfo ?? {};
+    // The dashboard's own self-test must not appear as a connected agent.
+    if (info.name === 'reclastmem-self-test') {
+      return null;
+    }
     return { name: info.name ?? 'unknown', version: info.version };
   }
   if (body.method === 'tools/call') {

@@ -1,5 +1,7 @@
 # Append to ~/.codex/config.toml
 [mcp_servers.reclastmem]
 url = "http://127.0.0.1:47831/mcp"
+# Copy the token from Dashboard -> Connect (never commit it).
+http_headers = { Authorization = "Bearer REPLACE_WITH_TOKEN_FROM_DASHBOARD" }
 startup_timeout_sec = 10
 tool_timeout_sec = 60

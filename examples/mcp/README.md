@@ -6,8 +6,14 @@ RecLastMem serves MCP over Streamable HTTP at:
 http://127.0.0.1:47831/mcp
 ```
 
+Every request needs the API token from **Dashboard → Connect** (or Settings → Security):
+
+```
+Authorization: Bearer <token>
+```
+
 The port comes from `%APPDATA%\RecLastMem\config.json`. The service must be running
-(`npm start`) before a client connects.
+before a client connects.
 
 | Client | Transport | Config location |
 |--------|-----------|-----------------|
@@ -15,16 +21,10 @@ The port comes from `%APPDATA%\RecLastMem\config.json`. The service must be runn
 | OpenCode | Streamable HTTP | `opencode.jsonc` (`mcp.servers`) or `opencode mcp add --url` |
 | Codex CLI / IDE | Streamable HTTP | `~/.codex/config.toml` (`[mcp_servers.reclastmem]`) |
 | Claude Code | Streamable HTTP | `claude mcp add`, or project `.mcp.json` |
-| Antigravity | Streamable HTTP | `~/.gemini/config/mcp_config.json` or workspace `.agents/mcp_config.json` (see `antigravity.md`) |
+| Antigravity | Streamable HTTP | `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json` |
 
-If a client only supports stdio, wrap the local server instead:
-
-```
-node app/server/mcp-stdio.js
-```
-
-Environment for that process: `RECLASTMEM_CONFIG_DIR` is optional; by default the
-machine config in `%APPDATA%\RecLastMem` is used.
+The dashboard's **Connect** tab generates these snippets with the real token, can
+open each client's config folder, and can run a live self-test of the endpoint.
 
 ## Tools exposed
 
@@ -47,3 +47,5 @@ machine config in `%APPDATA%\RecLastMem` is used.
 - The endpoint is stateless: every request gets its own server instance, so
   concurrent agents do not share a session and cannot block each other.
 - `GET /mcp` returns 405 by design; there is no server-to-client stream.
+- The token is stored encrypted by Windows DPAPI. Rotating it in the dashboard
+  invalidates every client until they are updated.

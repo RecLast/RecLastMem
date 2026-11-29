@@ -1,7 +1,10 @@
 {
   "mcpServers": {
     "reclastmem": {
-      "serverUrl": "http://127.0.0.1:47831/mcp"
+      "serverUrl": "http://127.0.0.1:47831/mcp",
+      "headers": {
+        "Authorization": "Bearer REPLACE_WITH_TOKEN_FROM_DASHBOARD"
+      }
     }
   }
 }

@@ -93,8 +93,10 @@ dashboard opens at `http://127.0.0.1:47831`.
 
 The settings page covers:
 
-- **General** — language (English/Turkish), theme (dark/light), start with Windows
+- **General** — language (English/Turkish), theme (dark/light), start with Windows, Obsidian shortcut
 - **Memory location** — move the memory to another folder, or adopt an existing one
+- **Departments and projects** — add, edit and archive. "Delete" moves an item to the archive; nothing is removed permanently
+- **Security** — show or rotate the API token
 - **Distillation** — `conflicts-only` (default) or `ask-all`
 - **Routines** — daily and weekly mechanical jobs
 - **Projects** — slug, code path, Graphify on/off
@@ -104,7 +106,10 @@ The settings page covers:
 ## Connect your agents
 
 The MCP endpoint is `http://127.0.0.1:47831/mcp` (Streamable HTTP, stateless).
-The dashboard's **Connect** tab shows copy-ready configuration for every client.
+Every request needs the API token: `Authorization: Bearer <token>`.
+The dashboard's **Connect** tab generates copy-ready configuration for every client,
+opens their config folders, and can run a live self-test.
+
 Ready-made files also live in [`examples/mcp`](examples/mcp/README.md).
 
 | Client | Where |

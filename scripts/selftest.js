@@ -125,7 +125,7 @@ tags: []
 
 # Leak fixture
 
-token: ghp_fake_token_placeholder
+token: ${'ghp_'}${'A'.repeat(36)}
 `,
   );
 

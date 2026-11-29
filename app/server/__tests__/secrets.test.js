@@ -17,7 +17,8 @@ test('detects a Turkish IBAN', () => {
 });
 
 test('detects a private key block', () => {
-  const findings = findSecrets('-----BEGIN FAKE KEY-----\nabc');
+  const marker = `${'-----BEGIN'} RSA PRIVATE KEY-----`;
+  const findings = findSecrets(`${marker}\nabc`);
   assert.equal(findings[0].code, 'private-key');
 });
 

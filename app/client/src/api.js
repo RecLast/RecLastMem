@@ -1,4 +1,14 @@
-let token = null;
+const TOKEN_META = 'meta[name="reclastmem-token"]';
+
+/** The token is injected into index.html by the service. It is read on every request. */
+export function currentToken() {
+  return document.querySelector(TOKEN_META)?.getAttribute('content') ?? '';
+}
+
+/** Replaces the token after rotation so the open dashboard keeps working. */
+export function updateToken(value) {
+  document.querySelector(TOKEN_META)?.setAttribute('content', value);
+}
 
 export class ApiError extends Error {
   constructor(message, code, payload) {
@@ -10,12 +20,9 @@ export class ApiError extends Error {
 }
 
 async function request(path, { method = 'GET', body } = {}) {
-  const headers = {};
+  const headers = { 'x-reclastmem-token': currentToken() };
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
-  }
-  if (method !== 'GET' && token) {
-    headers['x-reclastmem-token'] = token;
   }
 
   const response = await fetch(path, {
@@ -39,7 +46,6 @@ async function request(path, { method = 'GET', body } = {}) {
 
 export async function loadSession() {
   const data = await request('/api/session');
-  token = data.token;
   return data;
 }
 
@@ -72,6 +78,7 @@ export const api = {
   secrets: () => request('/api/secrets'),
   saveSecret: (name, value) => request('/api/secrets', { method: 'PUT', body: { name, value } }),
   deleteSecret: (name) => request(`/api/secrets/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  rotateToken: () => request('/api/security/rotate-token', { method: 'POST', body: {} }),
   reset: (mode, confirm, force) =>
     request(`/api/reset/${mode}`, { method: 'POST', body: { confirm, force } }),
   relocate: (target, mode) => request('/api/memory/relocate', { method: 'POST', body: { target, mode } }),

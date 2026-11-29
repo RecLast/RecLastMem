@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, currentToken, updateToken } from '../api.js';
 import { Field, Section } from './ui.jsx';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -24,6 +24,7 @@ export default function Settings({
   const [memoryPath, setMemoryPath] = useState(memoryRoot ?? '');
   const [restartNeeded, setRestartNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tokenVisible, setTokenVisible] = useState(false);
 
   useEffect(() => setDraft(settings), [settings]);
   useEffect(() => setMachine(machineConfig), [machineConfig]);
@@ -95,6 +96,22 @@ export default function Settings({
       }
       setRestartNeeded(true);
       notify(result.warning ?? t('restartRequired'), result.warning ? 'warn' : 'ok');
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rotate() {
+    if (!window.confirm(t('rotateConfirm'))) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api.rotateToken();
+      updateToken(result.token);
+      notify(t('rotated'), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -437,6 +454,25 @@ export default function Settings({
               {t('save')}
             </button>
           </div>
+        </div>
+      </Section>
+
+      <Section title={t('security')} description={t('securityHint')}>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-md border px-3 py-2 font-mono text-[12px]"
+              style={{ borderColor: 'var(--border-strong)', background: 'var(--panel-2)' }}
+            >
+              {tokenVisible ? currentToken() : '•'.repeat(24)}
+            </code>
+            <button type="button" className="btn" onClick={() => setTokenVisible((value) => !value)}>
+              {tokenVisible ? t('hideToken') : t('showToken')}
+            </button>
+            <button type="button" className="btn btn-danger" onClick={rotate} disabled={busy}>
+              {t('rotateToken')}
+            </button>
+          </div>
+          <p className="field-hint">{t('rotateWarning')}</p>
         </div>
       </Section>
 

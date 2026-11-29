@@ -3,13 +3,21 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite, readIfExists } from './atomic.js';
+import { TOKEN_SECRET_NAME, generateToken } from './api-token.js';
 import { createDistillEngine, DistillError } from './distill.js';
 import { GitError, createGit } from './git.js';
 import { createGraphify, GraphifyError } from './graphify.js';
 import { runHealthCheck } from './health.js';
 import { writeManifest } from './manifest.js';
 import { createMemoryService } from './memory-tools.js';
-import { PathViolationError, isInside, resolveInside, toPosix } from './paths.js';
+import { PathViolationError, resolveInside, toPosix } from './paths.js';
+import {
+  RelocateError,
+  assertAdoptable,
+  assertEmptyTarget,
+  copyMemory,
+  validateTarget,
+} from './relocate.js';
 import { SecretDetectedError } from './secrets.js';
 
 const TREE_SKIP = new Set(['.git', 'node_modules', '.obsidian', 'dist', 'logs']);
@@ -84,7 +92,8 @@ export function registerApiRoutes(app, ctx) {
       if (
         error instanceof DistillError ||
         error instanceof GitError ||
-        error instanceof GraphifyError
+        error instanceof GraphifyError ||
+        error instanceof RelocateError
       ) {
         return reply.code(400).send({ error: error.code, message: error.message });
       }
@@ -97,19 +106,7 @@ export function registerApiRoutes(app, ctx) {
   const git = () => createGit({ memoryRoot, settings: state.settings, logger });
   const graphify = () => createGraphify({ memoryRoot, settings: state.settings, logger });
 
-  // Token check for every mutating request. MCP has its own route and stays open.
-  app.addHook('preHandler', async (request, reply) => {
-    if (!request.url.startsWith('/api')) {
-      return;
-    }
-    if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') {
-      return;
-    }
-    if (request.headers['x-reclastmem-token'] !== state.config.apiToken) {
-      return reply.code(401).send({ error: 'unauthorized', message: 'missing or invalid token' });
-    }
-  });
-
+  // Token and Host checks run in app.js (onRequest) before any route here.
   app.get(
     '/api/tree',
     guard(async () => ({ root: memoryRoot, entries: buildTree(memoryRoot, memoryRoot) })),
@@ -276,8 +273,10 @@ export function registerApiRoutes(app, ctx) {
   app.put(
     '/api/machine-config',
     guard(async (request) => {
-      const patch = request.body?.config ?? {};
+      // The token is never accepted here; it changes only through rotate-token.
+      const { apiToken: _ignored, ...patch } = request.body?.config ?? {};
       const next = { ...state.config, ...patch, host: '127.0.0.1' };
+      delete next.apiToken;
       if (patch.port !== undefined) {
         const port = Number(patch.port);
         if (!Number.isInteger(port) || port < 1024 || port > 65535) {
@@ -300,13 +299,18 @@ export function registerApiRoutes(app, ctx) {
 
   app.get(
     '/api/secrets',
-    guard(async () => ({ names: await state.credentials.list() })),
+    guard(async () => ({
+      names: (await state.credentials.list()).filter((name) => name !== TOKEN_SECRET_NAME),
+    })),
   );
 
   app.put(
     '/api/secrets',
     guard(async (request) => {
       const { name, value } = request.body ?? {};
+      if (name === TOKEN_SECRET_NAME) {
+        return { error: 'reserved-name', message: 'this name is reserved for the API token' };
+      }
       if (!name || !value) {
         return { error: 'invalid-body', message: 'name and value are required' };
       }
@@ -317,9 +321,13 @@ export function registerApiRoutes(app, ctx) {
 
   app.delete(
     '/api/secrets/:name',
-    guard(async (request) => ({
-      removed: await state.credentials.remove(String(request.params.name)),
-    })),
+    guard(async (request) => {
+      const name = String(request.params.name);
+      if (name === TOKEN_SECRET_NAME) {
+        return { error: 'reserved-name', message: 'the API token is changed only by rotation' };
+      }
+      return { removed: await state.credentials.remove(name) };
+    }),
   );
 
   app.get(
@@ -365,59 +373,28 @@ export function registerApiRoutes(app, ctx) {
   app.post(
     '/api/memory/relocate',
     guard(async (request) => {
-      const raw = String(request.body?.target ?? '').trim();
       const mode = request.body?.mode === 'adopt' ? 'adopt' : 'move';
-      if (raw.length === 0) {
-        return { error: 'invalid-target', message: 'a folder path is required' };
-      }
-
-      const target = path.resolve(raw);
-      const current = path.resolve(memoryRoot);
-
-      if (target.toLowerCase() === current.toLowerCase()) {
-        return { error: 'same-path', message: 'the memory is already in this folder' };
-      }
-      if (isInside(current, target)) {
-        throw new PathViolationError('the target cannot be inside the current memory folder');
-      }
-      if (isInside(target, current)) {
-        throw new PathViolationError('the target cannot contain the current memory folder');
-      }
-
-      const exists = fs.existsSync(target);
+      const target = validateTarget({
+        raw: request.body?.target,
+        currentRoot: memoryRoot,
+        configDir: dirs.configDir,
+      });
 
       if (mode === 'adopt') {
-        if (!exists || !fs.existsSync(path.join(target, 'AGENTS.md'))) {
-          return {
-            error: 'not-a-memory-folder',
-            message: 'that folder does not contain a RecLastMem memory (AGENTS.md missing)',
-          };
-        }
+        await assertAdoptable(target);
       } else {
-        if (exists && (await fsp.readdir(target)).length > 0) {
-          return { error: 'target-not-empty', message: 'choose an empty or new folder' };
-        }
-        await fsp.mkdir(path.dirname(target), { recursive: true });
-        await fsp.cp(current, target, { recursive: true });
+        await assertEmptyTarget(target);
+      }
 
-        if (!fs.existsSync(path.join(target, 'AGENTS.md'))) {
-          return { error: 'copy-failed', message: 'the memory could not be copied' };
-        }
-
-        try {
-          await fsp.rm(current, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-        } catch (error) {
-          const next = { ...state.config, memoryRoot: target };
-          await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
-          state.config = next;
-          return {
-            copied: true,
-            moved: false,
-            target,
-            restartRequired: true,
-            warning: `copied, but the old folder could not be removed: ${error.message}`,
-          };
-        }
+      let warning = null;
+      if (mode === 'move') {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        ({ warning } = await copyMemory({
+          from: path.resolve(memoryRoot),
+          to: target,
+          backupsDir: dirs.backupsDir,
+          stamp,
+        }));
       }
 
       const next = { ...state.config, memoryRoot: target };
@@ -430,6 +407,7 @@ export function registerApiRoutes(app, ctx) {
         adopted: mode === 'adopt',
         target,
         restartRequired: true,
+        warning,
       };
     }),
   );
@@ -562,9 +540,8 @@ export function registerApiRoutes(app, ctx) {
   // The token is readable only from the same origin; browsers block cross-origin
   // reads without CORS headers, which this server never sends.
   app.get('/api/session', async () => {
-    const { apiToken, ...safe } = state.config;
+    const { apiToken: _legacy, ...safe } = state.config;
     return {
-      token: apiToken,
       version,
       memoryRoot,
       firstRun: !fs.existsSync(path.join(dirs.configDir, '.initialized')),
@@ -572,6 +549,17 @@ export function registerApiRoutes(app, ctx) {
       settings: state.settings,
     };
   });
+
+  app.post(
+    '/api/security/rotate-token',
+    guard(async () => {
+      const token = generateToken();
+      await state.persistToken(token);
+      state.apiToken = token;
+      logger?.warn('api token rotated; MCP clients must be updated');
+      return { rotated: true, token };
+    }),
+  );
 
   app.get('/api/version', async () => ({ version }));
 }

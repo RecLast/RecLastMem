@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -142,11 +141,6 @@ export function loadMachineConfig({ repoRoot, dirs }) {
   const validation = validateMachineConfig(config);
   if (!validation.ok) {
     throw new ConfigError(`invalid config: ${validation.errors.join('; ')}`);
-  }
-
-  if (typeof config.apiToken !== 'string' || config.apiToken.length < 16) {
-    config.apiToken = crypto.randomUUID().replace(/-/g, '');
-    saveMachineConfig(dirs, config);
   }
 
   return { config, file: dirs.configFile };

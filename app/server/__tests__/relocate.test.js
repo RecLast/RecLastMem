@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createApp } from '../app.js';
 import { ensureMemoryRoot } from '../bootstrap.js';
+import { testClient } from './helpers.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const baseDir = path.join(repoRoot, 'base');
@@ -15,8 +16,9 @@ async function setup() {
   const root = path.join(parent, 'memory');
   await ensureMemoryRoot({ root, baseDir });
 
+  fs.mkdirSync(path.join(parent, 'config'), { recursive: true });
   const dirs = {
-    configDir: parent,
+    configDir: path.join(parent, 'config'),
     configFile: path.join(parent, 'config.json'),
     logsDir: path.join(parent, 'logs'),
     secretsFile: path.join(parent, 'secrets.json'),
@@ -36,13 +38,14 @@ async function setup() {
   fs.writeFileSync(dirs.configFile, JSON.stringify(config), 'utf8');
 
   const settings = JSON.parse(fs.readFileSync(path.join(root, 'system', 'settings.json'), 'utf8'));
-  const app = createApp({ memoryRoot: root, config, settings, dirs, repoRoot });
+  const app = createApp({ memoryRoot: root, config, settings, dirs, repoRoot, apiToken: TOKEN });
 
   return {
     parent,
     root,
     dirs,
     app,
+    client: testClient(app, { token: TOKEN, port: config.port }),
     async close() {
       await app.close();
       fs.rmSync(parent, { recursive: true, force: true });
@@ -50,16 +53,13 @@ async function setup() {
   };
 }
 
-const auth = () => ({ 'x-reclastmem-token': TOKEN });
-
 test('move copies the memory and updates the config', async () => {
   const ctx = await setup();
   try {
     const target = path.join(ctx.parent, 'new-memory');
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/memory/relocate',
-      headers: auth(),
       payload: { target, mode: 'move' },
     });
 
@@ -86,10 +86,9 @@ test('a non-empty target is refused', async () => {
     fs.mkdirSync(target);
     fs.writeFileSync(path.join(target, 'keep.txt'), 'x');
 
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/memory/relocate',
-      headers: auth(),
       payload: { target, mode: 'move' },
     });
 
@@ -104,13 +103,12 @@ test('adopt accepts an existing memory folder without copying', async () => {
   const ctx = await setup();
   try {
     const target = path.join(ctx.parent, 'other-memory');
-    fs.mkdirSync(target);
+    fs.mkdirSync(path.join(target, 'system'), { recursive: true });
     fs.writeFileSync(path.join(target, 'AGENTS.md'), '# guide\n');
 
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/memory/relocate',
-      headers: auth(),
       payload: { target, mode: 'adopt' },
     });
 
@@ -127,10 +125,9 @@ test('adopt rejects a folder without AGENTS.md', async () => {
     const target = path.join(ctx.parent, 'empty');
     fs.mkdirSync(target);
 
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/memory/relocate',
-      headers: auth(),
       payload: { target, mode: 'adopt' },
     });
 
@@ -143,10 +140,9 @@ test('adopt rejects a folder without AGENTS.md', async () => {
 test('relocating inside the current memory is refused', async () => {
   const ctx = await setup();
   try {
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/memory/relocate',
-      headers: auth(),
       payload: { target: path.join(ctx.root, 'nested'), mode: 'move' },
     });
     assert.equal(response.statusCode, 400);

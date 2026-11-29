@@ -6,6 +6,7 @@
  * Usage: npm run e2e
  */
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,23 @@ function check(name, condition, detail = '') {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+let token = '';
+
+function rawRequest(url, headers) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const request = http.request(
+      { hostname: target.hostname, port: target.port, path: target.pathname, headers },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      },
+    );
+    request.on('error', reject);
+    request.end();
+  });
+}
+
 async function waitForHealth(timeoutMs = 20000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -43,7 +61,10 @@ async function waitForHealth(timeoutMs = 20000) {
 }
 
 async function json(url, options = {}) {
-  const response = await fetch(`${base}${url}`, options);
+  const response = await fetch(`${base}${url}`, {
+    ...options,
+    headers: { 'x-reclastmem-token': token, ...(options.headers ?? {}) },
+  });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(`${url} -> ${response.status} ${JSON.stringify(body)}`);
@@ -84,8 +105,27 @@ try {
     throw new Error('server did not start');
   }
 
-  const session = await json('/api/session');
-  const headers = { 'content-type': 'application/json', 'x-reclastmem-token': session.token };
+  // The token is injected into index.html, not exposed by an API route.
+  const pageHtml = await (await fetch(`${base}/`)).text();
+  const match = /<meta name="reclastmem-token" content="([^"]+)"/.exec(pageHtml);
+  check('dashboard HTML carries the token meta tag', Boolean(match));
+  token = match?.[1] ?? '';
+
+  const session = await json('/api/session', {
+    headers: { 'x-reclastmem-token': token },
+  });
+  check('session payload does not expose the token', session.token === undefined);
+
+  const headers = { 'content-type': 'application/json', 'x-reclastmem-token': token };
+
+  const noToken = await fetch(`${base}/api/tree`);
+  check('API rejects requests without a token', noToken.status === 401);
+
+  const badHostStatus = await rawRequest(`${base}/api/tree`, {
+    host: 'evil.example:1',
+    'x-reclastmem-token': token,
+  });
+  check('API rejects a foreign Host header', badHostStatus === 421, String(badHostStatus));
 
   check('first run initialises the memory root', fs.existsSync(path.join(memoryRoot, 'AGENTS.md')));
   check('git repository created', fs.existsSync(path.join(memoryRoot, '.git')));

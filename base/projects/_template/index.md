@@ -2,7 +2,7 @@
 type: index
 scope: project
 owner: project-slug
-status: draft
+status: active
 updated: 2026-11-28
 depends_on: ["[[departments/software/_base]]"]
 tags: []

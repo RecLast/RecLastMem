@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { ensureMemoryRoot } from './bootstrap.js';
-import { loadMachineConfig, loadMemorySettings, resolveDirs } from './config.js';
+import { ensureApiToken } from './api-token.js';
+import { createCredentialStore } from './credentials.js';
+import { loadMachineConfig, loadMemorySettings, resolveDirs, saveMachineConfig } from './config.js';
 import { createGit } from './git.js';
 import { createDistillEngine } from './distill.js';
 import { createGraphify } from './graphify.js';
@@ -89,6 +91,20 @@ async function main() {
 
   const restartRef = { current: null };
 
+  let credentials = null;
+  try {
+    credentials = createCredentialStore({ file: dirs.secretsFile });
+  } catch {
+    credentials = null;
+  }
+  const { token: apiToken, storage: tokenStorage } = await ensureApiToken({
+    credentials,
+    config,
+    saveConfig: (next) => saveMachineConfig(dirs, next),
+    logger,
+  });
+  logger.info(`api token storage: ${tokenStorage}`);
+
   const app = createApp({
     memoryRoot: config.memoryRoot,
     config,
@@ -99,6 +115,8 @@ async function main() {
     repoRoot,
     scheduler,
     restart: () => restartRef.current?.(),
+    credentials,
+    apiToken,
   });
 
   let tray = null;

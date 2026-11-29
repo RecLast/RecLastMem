@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { TOKEN_SECRET_NAME, tokensMatch } from './api-token.js';
 import { createCredentialStore } from './credentials.js';
 import { resolveDirs } from './config.js';
 import { parseJson } from './json.js';
@@ -10,6 +12,9 @@ import { createMemoryService } from './memory-tools.js';
 import { registerApiRoutes } from './routes.js';
 
 const startedAt = Date.now();
+
+/** Routes that never require the token. Host and Origin checks still apply. */
+const PUBLIC_ROUTES = new Set(['/api/health']);
 
 function fallbackCredentials() {
   return {
@@ -28,9 +33,18 @@ function fallbackCredentials() {
   };
 }
 
+function reject(reply, status, error, message) {
+  return reply.code(status).send({ error, message });
+}
+
 /**
  * Builds the Fastify instance. Kept separate from index.js so tests can use
  * app.inject() without opening a port.
+ *
+ * Security layers, in order for every request:
+ *  1. Host must be the loopback address of this service (anti DNS rebinding).
+ *  2. Origin, when present, must be the loopback address of this service.
+ *  3. /api/* requires the x-reclastmem-token header; /mcp requires a Bearer token.
  */
 export function createApp({
   memoryRoot,
@@ -43,6 +57,7 @@ export function createApp({
   credentials,
   scheduler,
   restart,
+  apiToken,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   const memory = createMemoryService({ memoryRoot, logger });
@@ -56,13 +71,54 @@ export function createApp({
     }
   }
 
+  const port = config.port;
+  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const allowedOrigins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+
   const state = {
     settings,
     config,
     credentials: credentialStore,
     scheduler: scheduler ?? null,
     restart: restart ?? null,
+    apiToken: apiToken ?? '',
+    async persistToken(token) {
+      await credentialStore.set(TOKEN_SECRET_NAME, token);
+    },
   };
+
+  app.addHook('onRequest', async (request, reply) => {
+    const host = request.headers.host ?? '';
+    if (!allowedHosts.has(host)) {
+      return reject(reply, 421, 'misdirected-request', 'host is not allowed');
+    }
+
+    const origin = request.headers.origin;
+    if (origin !== undefined && !allowedOrigins.has(origin)) {
+      return reject(reply, 403, 'forbidden-origin', 'origin is not allowed');
+    }
+
+    const url = request.url.split('?')[0];
+    if (url === '/mcp') {
+      const header = request.headers.authorization ?? '';
+      const bearer = header.startsWith('Bearer ') ? header.slice(7) : '';
+      if (!tokensMatch(bearer, state.apiToken)) {
+        return reply.code(401).header('www-authenticate', 'Bearer').send({
+          error: 'unauthorized',
+          message: 'missing or invalid bearer token',
+        });
+      }
+      return;
+    }
+
+    if (!url.startsWith('/api') || PUBLIC_ROUTES.has(url)) {
+      return;
+    }
+
+    if (!tokensMatch(request.headers['x-reclastmem-token'], state.apiToken)) {
+      return reject(reply, 401, 'unauthorized', 'missing or invalid token');
+    }
+  });
 
   registerMcpRoute(app, { service: memory, version, logger });
   registerApiRoutes(app, { memoryRoot, dirs, state, logger, version, repoRoot });
@@ -82,7 +138,6 @@ export function createApp({
       version,
       port: config.port,
       host: config.host,
-      memoryRoot,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
       language: state.settings?.general?.language ?? config.language,
       theme: state.settings?.general?.theme ?? config.theme,
@@ -93,9 +148,19 @@ export function createApp({
 
   const distDir = path.join(repoRoot, 'app', 'client', 'dist');
   if (fs.existsSync(distDir)) {
-    // wildcard: true keeps serving new hashed assets after a rebuild; the SPA
-    // fallback below only catches navigation routes, never asset paths.
-    app.register(fastifyStatic, { root: distDir, prefix: '/' });
+    // The token is injected into index.html only. Static assets stay public
+    // because they contain no data; every data route still checks the token.
+    const serveIndex = async (_request, reply) => {
+      const html = await fsp.readFile(path.join(distDir, 'index.html'), 'utf8');
+      const meta = `<meta name="reclastmem-token" content="${state.apiToken}" />`;
+      return reply
+        .header('cache-control', 'no-store')
+        .type('text/html; charset=utf-8')
+        .send(html.replace('</head>', `${meta}\n  </head>`));
+    };
+
+    app.register(fastifyStatic, { root: distDir, prefix: '/', index: false });
+    app.get('/', serveIndex);
     app.setNotFoundHandler((request, reply) => {
       if (
         request.url.startsWith('/api') ||
@@ -104,7 +169,7 @@ export function createApp({
       ) {
         return reply.code(404).send({ error: 'not-found' });
       }
-      return reply.sendFile('index.html');
+      return serveIndex(request, reply);
     });
   }
 

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createApp } from '../app.js';
+import { testClient } from './helpers.js';
 import { ensureMemoryRoot } from '../bootstrap.js';
 import { writeManifest } from '../manifest.js';
 
@@ -67,6 +68,7 @@ async function setup() {
     version: '0.1.0',
     dirs,
     repoRoot,
+    apiToken: TOKEN,
     credentials: {
       async list() {
         return ['github.token'];
@@ -87,6 +89,7 @@ async function setup() {
     root,
     app,
     dirs,
+    client: testClient(app, { token: TOKEN, port: config.port }),
     async close() {
       await app.close();
       fs.rmSync(parent, { recursive: true, force: true });
@@ -94,12 +97,10 @@ async function setup() {
   };
 }
 
-const auth = { 'x-reclastmem-token': TOKEN };
-
-test('GET /api/tree lists the memory tree without a token', async () => {
+test('GET /api/tree lists the memory tree with the token', async () => {
   const ctx = await setup();
   try {
-    const response = await ctx.app.inject({ method: 'GET', url: '/api/tree' });
+    const response = await ctx.client.inject({ method: 'GET', url: '/api/tree' });
     assert.equal(response.statusCode, 200);
     const body = response.json();
     assert.ok(body.entries.some((entry) => entry.name === 'system' && entry.type === 'dir'));
@@ -112,7 +113,7 @@ test('GET /api/tree lists the memory tree without a token', async () => {
 test('mutating requests require the token', async () => {
   const ctx = await setup();
   try {
-    const response = await ctx.app.inject({
+    const response = await ctx.client.injectRaw({
       method: 'PUT',
       url: '/api/file',
       payload: { path: 'system/INDEX.md', content: '# x\n' },
@@ -126,25 +127,25 @@ test('mutating requests require the token', async () => {
 test('saving a file updates mtime and rejects a stale write', async () => {
   const ctx = await setup();
   try {
-    const read = await ctx.app.inject({
+    const read = await ctx.client.inject({
       method: 'GET',
       url: '/api/file?path=projects/demo/decisions.md',
     });
     const { mtimeMs } = read.json();
 
-    const saved = await ctx.app.inject({
+    const saved = await ctx.client.inject({
       method: 'PUT',
       url: '/api/file',
-      headers: auth,
+      
       payload: { path: 'projects/demo/decisions.md', content: '# Changed\n', mtimeMs },
     });
     assert.equal(saved.statusCode, 200);
     assert.equal(saved.json().saved, true);
 
-    const stale = await ctx.app.inject({
+    const stale = await ctx.client.inject({
       method: 'PUT',
       url: '/api/file',
-      headers: auth,
+      
       payload: { path: 'projects/demo/decisions.md', content: '# Again\n', mtimeMs },
     });
     assert.equal(stale.statusCode, 200);
@@ -162,10 +163,10 @@ test('distill start and apply work over HTTP', async () => {
       '### 10:00 | cursor | demo\n- Auth: keep sessions.\n',
     );
 
-    const start = await ctx.app.inject({
+    const start = await ctx.client.inject({
       method: 'POST',
       url: '/api/distill/start',
-      headers: auth,
+      
       payload: {},
     });
     assert.equal(start.statusCode, 200);
@@ -190,10 +191,10 @@ test('distill start and apply work over HTTP', async () => {
       }),
     );
 
-    const applied = await ctx.app.inject({
+    const applied = await ctx.client.inject({
       method: 'POST',
       url: `/api/distill/${batch}/apply`,
-      headers: auth,
+      
       payload: { decisions: {} },
     });
     assert.equal(applied.statusCode, 200);
@@ -209,14 +210,14 @@ test('distill start and apply work over HTTP', async () => {
 test('settings can be read and written', async () => {
   const ctx = await setup();
   try {
-    const read = await ctx.app.inject({ method: 'GET', url: '/api/settings' });
+    const read = await ctx.client.inject({ method: 'GET', url: '/api/settings' });
     const settings = read.json().settings;
     settings.general.theme = 'light';
 
-    const saved = await ctx.app.inject({
+    const saved = await ctx.client.inject({
       method: 'PUT',
       url: '/api/settings',
-      headers: auth,
+      
       payload: { settings },
     });
     assert.equal(saved.statusCode, 200);
@@ -233,19 +234,19 @@ test('settings can be read and written', async () => {
 test('reset requires the confirmation phrase', async () => {
   const ctx = await setup();
   try {
-    const denied = await ctx.app.inject({
+    const denied = await ctx.client.inject({
       method: 'POST',
       url: '/api/reset/system',
-      headers: auth,
+      
       payload: { confirm: 'reset' },
     });
     assert.equal(denied.statusCode, 200);
     assert.equal(denied.json().error, 'confirmation-required');
 
-    const accepted = await ctx.app.inject({
+    const accepted = await ctx.client.inject({
       method: 'POST',
       url: '/api/reset/system',
-      headers: auth,
+      
       payload: { confirm: 'RESET' },
     });
     assert.equal(accepted.statusCode, 200);
@@ -259,10 +260,10 @@ test('reset requires the confirmation phrase', async () => {
 test('health checkup returns the report', async () => {
   const ctx = await setup();
   try {
-    const response = await ctx.app.inject({
+    const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/health/checkup',
-      headers: auth,
+      
       payload: {},
     });
     assert.equal(response.statusCode, 200);
@@ -275,7 +276,7 @@ test('health checkup returns the report', async () => {
 test('graphify status reports detection and projects', async () => {
   const ctx = await setup();
   try {
-    const response = await ctx.app.inject({ method: 'GET', url: '/api/graphify/status' });
+    const response = await ctx.client.inject({ method: 'GET', url: '/api/graphify/status' });
     assert.equal(response.statusCode, 200);
     assert.equal(Array.isArray(response.json().projects), true);
     assert.equal(typeof response.json().detection.available, 'boolean');

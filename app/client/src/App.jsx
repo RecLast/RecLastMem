@@ -40,16 +40,36 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 4500);
   }, []);
 
-  const applyTheme = useCallback((value) => {
-    setTheme(value);
-    localStorage.setItem('reclastmem.theme', value);
-    document.documentElement.classList.toggle('dark', value === 'dark');
-  }, []);
+  // Theme and language are stored on the server. localStorage is only a paint
+  // cache so the correct theme shows before /api/session resolves.
+  const applyTheme = useCallback(
+    (value, { persist = false } = {}) => {
+      setTheme(value);
+      localStorage.setItem('reclastmem.theme', value);
+      document.documentElement.classList.toggle('dark', value === 'dark');
+      if (persist) {
+        api
+          .updateGeneral({ theme: value })
+          .then((result) => setSession((current) => (current ? { ...current, settings: { ...current.settings, general: result.general } } : current)))
+          .catch((error) => notify(error.message, 'error'));
+      }
+    },
+    [notify],
+  );
 
-  const applyLanguage = useCallback((value) => {
-    setLang(value);
-    localStorage.setItem('reclastmem.lang', value);
-  }, []);
+  const applyLanguage = useCallback(
+    (value, { persist = false } = {}) => {
+      setLang(value);
+      localStorage.setItem('reclastmem.lang', value);
+      if (persist) {
+        api
+          .updateGeneral({ language: value })
+          .then((result) => setSession((current) => (current ? { ...current, settings: { ...current.settings, general: result.general } } : current)))
+          .catch((error) => notify(error.message, 'error'));
+      }
+    },
+    [notify],
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -105,7 +125,7 @@ export default function App() {
 
   const openFile = useCallback(
     async (path) => {
-      if (dirty && file && !window.confirm(t('unsaved'))) {
+      if (dirty && file && !window.confirm(t('editor.unsaved'))) {
         return;
       }
       try {
@@ -130,14 +150,14 @@ export default function App() {
     try {
       const result = await api.saveFile(file.path, file.content, file.mtimeMs);
       if (result.conflict) {
-        if (window.confirm('File changed on disk. Reload it?')) {
+        if (window.confirm(t('editor.reloadConfirm'))) {
           setFile({ path: file.path, content: result.content, mtimeMs: result.mtimeMs });
           setDirty(false);
         }
       } else {
         setFile({ ...file, mtimeMs: result.mtimeMs });
         setDirty(false);
-        notify(t('saved'), 'ok');
+        notify(t('common.saved'), 'ok');
         await refreshGit();
       }
     } catch (error) {
@@ -175,7 +195,7 @@ export default function App() {
     setBusy(true);
     try {
       const result = await api.gitPush();
-      notify(result.pushed ? t('push') : `${t('push')}: up-to-date`, 'ok');
+      notify(result.pushed ? t('common.push') : `${t('common.push')}: ${t('common.upToDate')}`, 'ok');
       await refreshGit();
     } catch (error) {
       notify(error.message, 'error');
@@ -197,7 +217,7 @@ export default function App() {
   if (!session) {
     return (
       <div className="flex h-full items-center justify-center text-sm">
-        {online ? t('loading') : t('serviceOffline')}
+        {online ? t('common.loading') : t('app.serviceOffline')}
       </div>
     );
   }
@@ -214,7 +234,7 @@ export default function App() {
             setSidebar(false);
           }}
         >
-          {t(item)}
+          {t(`nav.${item}`)}
         </button>
       ))}
     </nav>
@@ -231,7 +251,7 @@ export default function App() {
             type="button"
             className="btn btn-ghost h-8 w-8 shrink-0 px-0 md:hidden"
             onClick={() => setSidebar((value) => !value)}
-            aria-label="Files"
+            aria-label={t('tree.filesToggle')}
           >
             <Icon name="menu" />
           </button>
@@ -239,7 +259,7 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-2">
             <img src="/logo.png" alt="" className="h-[22px] w-[22px] rounded" />
             <span className="hidden text-[13.5px] font-semibold tracking-tight sm:inline">
-              {t('appName')}
+              {t('app.name')}
             </span>
             <span className="muted hidden text-[11px] xl:inline">v{session.version}</span>
           </div>
@@ -249,18 +269,18 @@ export default function App() {
               className="dot"
               style={{ background: online ? 'var(--ok)' : 'var(--danger)' }}
             />
-            {online ? t('serviceOnline') : t('serviceOffline')}
+            {online ? t('app.serviceOnline') : t('app.serviceOffline')}
           </span>
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <span className="badge">{changeCount} {t('changes')}</span>
+            <span className="badge">{changeCount} {t('common.changes')}</span>
             <button
               type="button"
               className="btn hidden sm:inline-flex"
               onClick={showDiff}
               disabled={changeCount === 0}
             >
-              {t('diff')}
+              {t('common.diff')}
             </button>
             <button
               type="button"
@@ -268,21 +288,21 @@ export default function App() {
               onClick={push}
               disabled={busy || changeCount === 0}
             >
-              {t('push')}
+              {t('common.push')}
             </button>
             <button
               type="button"
               className="btn btn-ghost h-8 w-8 px-0"
               style={{ color: 'var(--text)' }}
-              title={theme === 'dark' ? t('light') : t('dark')}
-              onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={theme === 'dark' ? t('settings.light') : t('settings.dark')}
+              onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark', { persist: true })}
             >
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} strokeWidth={2} />
             </button>
             <button
               type="button"
               className="btn btn-ghost h-8 px-2 text-[11px] font-semibold"
-              onClick={() => applyLanguage(lang === 'en' ? 'tr' : 'en')}
+              onClick={() => applyLanguage(lang === 'en' ? 'tr' : 'en', { persist: true })}
             >
               {lang === 'en' ? 'TR' : 'EN'}
             </button>
@@ -302,11 +322,11 @@ export default function App() {
           <form onSubmit={runSearch} className="flex gap-2 p-3">
             <input
               className="input h-8 min-w-0 flex-1"
-              placeholder={t('searchPlaceholder')}
+              placeholder={t('tree.searchPlaceholder')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <button type="submit" className="btn h-8 w-8 shrink-0 px-0" aria-label={t('search')}>
+            <button type="submit" className="btn h-8 w-8 shrink-0 px-0" aria-label={t('common.search')}>
               <Icon name="search" size={14} />
             </button>
           </form>
@@ -316,10 +336,10 @@ export default function App() {
               <div className="px-2">
                 <div className="muted mb-1 flex items-center gap-2 px-1 text-[11px]">
                   <span>
-                    {results.count} {t('results')}
+                    {results.count} {t('common.results')}
                   </span>
                   <button type="button" className="btn btn-ghost ml-auto h-6 px-2 text-[11px]" onClick={() => setResults(null)}>
-                    {t('close')}
+                    {t('common.close')}
                   </button>
                 </div>
                 {results.results.map((hit, index) => (
@@ -330,7 +350,7 @@ export default function App() {
                 ))}
               </div>
             ) : (
-              <Tree entries={tree} selected={file?.path} onSelect={openFile} />
+              <Tree entries={tree} selected={file?.path} onSelect={openFile} t={t} />
             )}
           </div>
         </aside>
@@ -407,9 +427,9 @@ export default function App() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-3 flex items-center">
-              <strong className="section-title">{t('diff')}</strong>
+              <strong className="section-title">{t('common.diff')}</strong>
               <button type="button" className="btn btn-ghost ml-auto" onClick={() => setDiff(null)}>
-                {t('close')}
+                {t('common.close')}
               </button>
             </div>
             <pre className="muted mb-2 overflow-x-auto text-[11.5px]">{diff.stat || diff.staged || '—'}</pre>
@@ -440,14 +460,14 @@ function Inbox({ t, notify, onOpen }) {
   }, [notify]);
 
   if (!pending || !today) {
-    return <EmptyState>{t('loading')}</EmptyState>;
+    return <EmptyState>{t('common.loading')}</EmptyState>;
   }
 
   return (
     <div className="space-y-4">
       <div className="card">
         <div className="flex items-center gap-2 border-b px-5 py-3" style={{ borderColor: 'var(--border)' }}>
-          <h3 className="section-title">{t('inbox')}</h3>
+          <h3 className="section-title">{t('nav.inbox')}</h3>
           <code className="muted ml-auto font-mono text-[11px]">{today.path}</code>
         </div>
         <pre className="max-h-72 overflow-auto p-5 font-mono text-[11.5px] leading-relaxed">
@@ -456,10 +476,10 @@ function Inbox({ t, notify, onOpen }) {
       </div>
 
       <div className="card">
-        <SectionHeader title={t('pendingDays')} />
+        <SectionHeader title={t('distill.pendingDays')} />
         <div className="px-3 pb-3">
           {(pending.pendingDays ?? []).length === 0 && (
-            <p className="muted px-2 py-2 text-[12px]">{t('noPending')}</p>
+            <p className="muted px-2 py-2 text-[12px]">{t('distill.noPending')}</p>
           )}
           {(pending.pendingDays ?? []).map((path) => (
             <button key={path} type="button" className="tree-item" onClick={() => onOpen(path)}>

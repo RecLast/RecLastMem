@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { EmptyState, Section } from './ui.jsx';
 
 export default function Graphify({ t, notify }) {
   const [data, setData] = useState(null);
@@ -17,7 +18,7 @@ export default function Graphify({ t, notify }) {
     setBusy(true);
     try {
       await action(slug);
-      notify('ok', 'ok');
+      notify(t('common.saved'), 'ok');
       await refresh();
     } catch (error) {
       notify(error.message, 'error');
@@ -27,31 +28,42 @@ export default function Graphify({ t, notify }) {
   }
 
   if (!data) {
-    return <p className="muted p-4 text-sm">{t('loading')}</p>;
+    return <EmptyState>{t('common.loading')}</EmptyState>;
   }
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 text-xs">
-        <div className="flex flex-wrap gap-4">
-          <span>python: {data.detection.python ?? '—'}</span>
-          <span>uv: {data.detection.uv ?? '—'}</span>
-          <span>graphify: {data.detection.graphify ?? '—'}</span>
-        </div>
-        {!data.detection.available && (
-          <p className="mt-2" style={{ color: 'var(--warn)' }}>
-            {t('graphifyMissing')}
-          </p>
-        )}
+      <div className="card">
+        <Section title={t('graphify.title')}>
+          <div className="flex flex-wrap gap-4 text-[12px]">
+            <span className="muted">python: {data.detection.python ?? '—'}</span>
+            <span className="muted">uv: {data.detection.uv ?? '—'}</span>
+            <span className="muted">graphify: {data.detection.graphify ?? '—'}</span>
+          </div>
+          {!data.detection.available && (
+            <p className="mt-2 text-[12px]" style={{ color: 'var(--warn)' }}>
+              {t('graphify.missing')}
+            </p>
+          )}
+        </Section>
       </div>
 
-      {data.projects.length === 0 && <p className="muted text-sm">{t('projects')}: 0</p>}
+      {data.projects.length === 0 && (
+        <div className="card p-8 text-center">
+          <p className="muted text-[12.5px]">{t('graphify.projectsEmpty')}</p>
+        </div>
+      )}
 
       {data.projects.map((project) => (
-        <section key={project.slug} className="card p-4">
-          <header className="mb-2 flex items-center gap-2">
-            <strong className="text-sm">{project.slug}</strong>
-            <span className="badge">{project.hasSnapshot ? 'snapshot' : 'no snapshot'}</span>
+        <section key={project.slug} className="card">
+          <div
+            className="flex flex-wrap items-center gap-2 border-b px-5 py-3"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <strong className="text-[13px]">{project.slug}</strong>
+            <span className="badge">
+              {project.hasSnapshot ? t('graphify.snapshot') : t('graphify.noSnapshot')}
+            </span>
             <div className="ml-auto flex gap-2">
               <button
                 type="button"
@@ -59,7 +71,7 @@ export default function Graphify({ t, notify }) {
                 disabled={busy}
                 onClick={() => run(api.graphifyUpdate, project.slug)}
               >
-                {t('updateGraph')}
+                {t('graphify.update')}
               </button>
               <button
                 type="button"
@@ -67,16 +79,19 @@ export default function Graphify({ t, notify }) {
                 disabled={busy || !project.hasSnapshot}
                 onClick={() => run(api.graphifyRestore, project.slug)}
               >
-                {t('restoreGraph')}
+                {t('graphify.restore')}
               </button>
             </div>
-          </header>
-          <p className="muted font-mono text-xs">{project.codePath ?? '—'}</p>
-          {project.meta && (
-            <p className="muted mt-1 text-xs">
-              {project.meta.nodes} nodes · {project.meta.edges} edges · {project.meta.generatedAt}
-            </p>
-          )}
+          </div>
+          <div className="space-y-1 px-5 py-3">
+            <p className="muted font-mono text-[11.5px]">{project.codePath ?? '—'}</p>
+            {project.meta && (
+              <p className="muted text-[11.5px]">
+                {project.meta.nodes} {t('graphify.nodes')} · {project.meta.edges}{' '}
+                {t('graphify.edges')} · {project.meta.generatedAt}
+              </p>
+            )}
+          </div>
         </section>
       ))}
     </div>

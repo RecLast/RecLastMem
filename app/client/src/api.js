@@ -65,6 +65,7 @@ export const api = {
     request(`/api/distill/${encodeURIComponent(batch)}/cancel`, { method: 'POST', body: {} }),
   settings: () => request('/api/settings'),
   saveSettings: (settings) => request('/api/settings', { method: 'PUT', body: { settings } }),
+  updateGeneral: (patch) => request('/api/settings/general', { method: 'PATCH', body: patch }),
   machineConfig: () => request('/api/machine-config'),
   saveMachineConfig: (config) => request('/api/machine-config', { method: 'PUT', body: { config } }),
   gitStatus: () => request('/api/git/status'),

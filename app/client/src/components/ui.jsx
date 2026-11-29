@@ -52,17 +52,22 @@ export function CopyButton({ value, label, copiedLabel }) {
   );
 }
 
-export function CodeBlock({ code, label, copiedLabel }) {
+export function CodeBlock({ code, label, copiedLabel, title }) {
   return (
-    <div className="relative">
-      <pre className="overflow-x-auto rounded-lg border p-3 pr-16 font-mono text-[11.5px] leading-relaxed"
-        style={{ background: 'var(--panel-2)', borderColor: 'var(--border)' }}
+    <div
+      className="overflow-hidden rounded-lg border"
+      style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}
+    >
+      <div
+        className="flex items-center gap-2 border-b px-3 py-1"
+        style={{ borderColor: 'var(--border)' }}
       >
-        {code}
-      </pre>
-      <div className="absolute right-1.5 top-1.5">
-        <CopyButton value={code} label={label} copiedLabel={copiedLabel} />
+        <span className="field-label truncate">{title ?? ''}</span>
+        <div className="ml-auto">
+          <CopyButton value={code} label={label} copiedLabel={copiedLabel} />
+        </div>
       </div>
+      <pre className="overflow-x-auto p-3 font-mono text-[11.5px] leading-relaxed">{code}</pre>
     </div>
   );
 }

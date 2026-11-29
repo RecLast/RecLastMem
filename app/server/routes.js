@@ -4,6 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite, readIfExists } from './atomic.js';
 import { TOKEN_SECRET_NAME, generateToken } from './api-token.js';
+import { updateGeneralSettings, validateGeneral } from './general-settings.js';
 import { createDistillEngine, DistillError } from './distill.js';
 import { GitError, createGit } from './git.js';
 import { createGraphify, GraphifyError } from './graphify.js';
@@ -245,12 +246,35 @@ export function registerApiRoutes(app, ctx) {
 
   app.get('/api/settings', guard(async () => ({ settings: state.settings })));
 
+  app.patch(
+    '/api/settings/general',
+    guard(async (request) => {
+      try {
+        const updated = await updateGeneralSettings({
+          memoryRoot,
+          patch: request.body ?? {},
+        });
+        state.settings = updated;
+        return { saved: true, general: updated.general };
+      } catch (error) {
+        return { error: error.code, message: error.message };
+      }
+    }),
+  );
+
   app.put(
     '/api/settings',
     guard(async (request) => {
       const next = request.body?.settings;
       if (!next || typeof next !== 'object') {
         return { error: 'invalid-body', message: 'settings object is required' };
+      }
+      if (next.general) {
+        try {
+          validateGeneral(next.general);
+        } catch (error) {
+          return { error: error.code, message: error.message };
+        }
       }
       await atomicWrite(
         path.join(memoryRoot, 'system', 'settings.json'),

@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { ensureMemoryRoot } from './bootstrap.js';
 import { ensureApiToken } from './api-token.js';
 import { createCredentialStore } from './credentials.js';
+import { ensureGeneralSettings } from './general-settings.js';
 import { loadMachineConfig, loadMemorySettings, resolveDirs, saveMachineConfig } from './config.js';
 import { createGit } from './git.js';
 import { createDistillEngine } from './distill.js';
@@ -61,6 +62,12 @@ async function main() {
   let settings;
   try {
     ({ settings } = loadMemorySettings(config.memoryRoot));
+    settings = await ensureGeneralSettings({
+      memoryRoot: config.memoryRoot,
+      config,
+      saveConfig: (next) => saveMachineConfig(dirs, next),
+      logger,
+    });
   } catch (error) {
     fail(error.message);
   }

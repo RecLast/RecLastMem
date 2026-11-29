@@ -13,7 +13,7 @@ export default function Editor({ file, dirty, onChange, onSave, t, busy }) {
   const html = useMemo(() => (parsed ? renderMarkdown(parsed.body) : ''), [parsed]);
 
   if (!file) {
-    return <EmptyState>{t('selectFile')}</EmptyState>;
+    return <EmptyState>{t('editor.selectFile')}</EmptyState>;
   }
 
   const lines = file.content.split('\n').length;
@@ -27,7 +27,7 @@ export default function Editor({ file, dirty, onChange, onSave, t, busy }) {
       >
         <span className="truncate font-mono text-[12px]">{file.path}</span>
         <span className="badge">
-          {lines} {t('lines')}
+          {lines} {t('common.lines')}
         </span>
         {dirty && (
           <span
@@ -37,7 +37,7 @@ export default function Editor({ file, dirty, onChange, onSave, t, busy }) {
               color: 'var(--warn)',
             }}
           >
-            {t('unsaved')}
+            {t('editor.unsaved')}
           </span>
         )}
 
@@ -51,14 +51,14 @@ export default function Editor({ file, dirty, onChange, onSave, t, busy }) {
               className={`btn h-7 border-0 px-2.5 text-[12px] ${mode === 'preview' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setMode('preview')}
             >
-              {t('preview')}
+              {t('common.preview')}
             </button>
             <button
               type="button"
               className={`btn h-7 border-0 px-2.5 text-[12px] ${mode === 'edit' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setMode('edit')}
             >
-              {t('edit')}
+              {t('common.edit')}
             </button>
           </div>
           <button
@@ -67,7 +67,7 @@ export default function Editor({ file, dirty, onChange, onSave, t, busy }) {
             onClick={onSave}
             disabled={!dirty || busy}
           >
-            {busy ? t('saving') : t('save')}
+            {busy ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { Section } from './ui.jsx';
 
 export default function Health({ t, notify }) {
   const [report, setReport] = useState(null);
@@ -17,36 +18,54 @@ export default function Health({ t, notify }) {
   }
 
   return (
-    <div className="space-y-4">
-      <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>
-        {t('checkup')}
-      </button>
+    <div className="card">
+      <Section
+        title={t('health.title')}
+        description={t('health.noIssues')}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>
+            {busy ? t('common.loading') : t('health.checkup')}
+          </button>
+        }
+      >
+        {!report && <p className="muted text-[12.5px]">{t('health.noIssues')}</p>}
 
-      {report && (
-        <div className="card p-4">
-          <div className="muted mb-2 text-xs">
-            {report.summary.files} files · {report.summary.errors} errors · {report.summary.warnings} warnings
+        {report && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <span className="badge">
+                {report.summary.files} {t('health.files')}
+              </span>
+              <span className="badge">
+                {report.summary.errors} {t('health.errors')}
+              </span>
+              <span className="badge">
+                {report.summary.warnings} {t('health.warnings')}
+              </span>
+            </div>
+
+            {report.issues.length === 0 && <p className="text-[12.5px]">{t('health.noIssues')}</p>}
+
+            <ul className="space-y-1.5 text-[12px]">
+              {report.issues.map((issue, index) => (
+                <li key={index} className="flex flex-wrap items-baseline gap-2">
+                  <span
+                    className="badge shrink-0"
+                    style={{
+                      color: issue.severity === 'error' ? 'var(--danger)' : 'var(--warn)',
+                      borderColor: issue.severity === 'error' ? 'var(--danger)' : 'var(--warn)',
+                    }}
+                  >
+                    {issue.severity}
+                  </span>
+                  <span className="font-mono">{issue.file}</span>
+                  <span className="muted">{issue.message}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          {report.issues.length === 0 && <p className="text-sm">{t('noIssues')}</p>}
-          <ul className="space-y-1 text-xs">
-            {report.issues.map((issue, index) => (
-              <li key={index} className="flex gap-2">
-                <span
-                  className="badge shrink-0"
-                  style={{
-                    color: issue.severity === 'error' ? 'var(--danger)' : 'var(--warn)',
-                    borderColor: issue.severity === 'error' ? 'var(--danger)' : 'var(--warn)',
-                  }}
-                >
-                  {issue.severity}
-                </span>
-                <span className="font-mono">{issue.file}</span>
-                <span className="muted">{issue.message}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+        )}
+      </Section>
     </div>
   );
 }

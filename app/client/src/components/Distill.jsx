@@ -38,7 +38,7 @@ export default function Distill({ t, notify, onApplied }) {
       setPrompt(result.prompt ?? '');
       await refresh();
       if (result.batches.length === 0) {
-        notify(t('noPending'), 'info');
+        notify(t('distill.noPending'), 'info');
       }
     } catch (error) {
       notify(error.message, 'error');
@@ -58,7 +58,7 @@ export default function Distill({ t, notify, onApplied }) {
     setBusy(true);
     try {
       const result = await api.apply(batch, decisions[batch] ?? {});
-      notify(result.complete ? t('complete') : t('partial'), result.complete ? 'ok' : 'warn');
+      notify(result.complete ? t('distill.complete') : t('distill.partial'), result.complete ? 'ok' : 'warn');
       await refresh();
       onApplied?.();
     } catch (error) {
@@ -87,20 +87,20 @@ export default function Distill({ t, notify, onApplied }) {
     <div className="space-y-4">
       <div className="card">
         <Section
-          title={t('distill')}
-          description="Freeze today's notes into a batch, let an agent propose permanent changes, then review and apply."
+          title={t('distill.title')}
+          description={t('distill.description')}
           actions={
             <button type="button" className="btn btn-primary" onClick={start} disabled={busy}>
-              {t('distillStart')}
+              {t('distill.start')}
             </button>
           }
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge">
-              {t('pendingDays')}: {pendingCount}
+              {t('distill.pendingDays')}: {pendingCount}
             </span>
             <span className="badge">
-              {t('batches')}: {batchCount}
+              {t('distill.batches')}: {batchCount}
             </span>
           </div>
         </Section>
@@ -108,7 +108,7 @@ export default function Distill({ t, notify, onApplied }) {
 
       {prompt && (
         <div className="card">
-          <Section title={t('distillPrompt')}>
+          <Section title={t('distill.prompt')}>
             <textarea className="textarea h-24" readOnly value={prompt} />
           </Section>
         </div>
@@ -116,7 +116,7 @@ export default function Distill({ t, notify, onApplied }) {
 
       {batchCount === 0 && (
         <div className="card p-8 text-center">
-          <p className="muted text-[12.5px]">{t('noPending')}</p>
+          <p className="muted text-[12.5px]">{t('distill.noPending')}</p>
         </div>
       )}
 
@@ -138,7 +138,7 @@ export default function Distill({ t, notify, onApplied }) {
               )}
               <div className="ml-auto flex gap-2">
                 <button type="button" className="btn" onClick={() => cancel(item.batch)} disabled={busy}>
-                  {t('cancel')}
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -146,14 +146,14 @@ export default function Distill({ t, notify, onApplied }) {
                   onClick={() => apply(item.batch)}
                   disabled={busy || changes.length === 0}
                 >
-                  {t('apply')}
+                  {t('common.apply')}
                 </button>
               </div>
             </div>
 
             <div className="space-y-3 p-4">
               {changes.length === 0 && item.hasProposal && (
-                <p className="muted text-[12px]">Proposal is empty or unreadable.</p>
+                <p className="muted text-[12px]">{t('distill.emptyProposal')}</p>
               )}
 
               {changes.map((change, index) => {
@@ -180,13 +180,13 @@ export default function Distill({ t, notify, onApplied }) {
                         }}
                       >
                         <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--warn)' }}>
-                          {t('conflict')}
+                          {t('distill.conflict')}
                         </div>
                         <div>
-                          <span className="muted">{t('current')}:</span> {conflict.existing}
+                          <span className="muted">{t('distill.current')}:</span> {conflict.existing}
                         </div>
                         <div>
-                          <span className="muted">{t('incoming')}:</span> {conflict.incoming}
+                          <span className="muted">{t('distill.incoming')}:</span> {conflict.incoming}
                         </div>
                       </div>
                     )}
@@ -207,14 +207,14 @@ export default function Distill({ t, notify, onApplied }) {
                         {conflict ? (
                           <>
                             <option value="">—</option>
-                            <option value="accept_new">{t('acceptNew')}</option>
-                            <option value="keep_existing">{t('keepExisting')}</option>
-                            <option value="both">{t('both')}</option>
+                            <option value="accept_new">{t('distill.acceptNew')}</option>
+                            <option value="keep_existing">{t('distill.keepExisting')}</option>
+                            <option value="both">{t('distill.both')}</option>
                           </>
                         ) : (
                           <>
-                            <option value="apply">{t('apply')}</option>
-                            <option value="skip">{t('reject')}</option>
+                            <option value="apply">{t('common.apply')}</option>
+                            <option value="skip">{t('common.reject')}</option>
                           </>
                         )}
                       </select>

@@ -44,15 +44,12 @@ export default function Settings({
     setBusy(true);
     try {
       await api.saveSettings(draft);
-      await api.saveMachineConfig({
-        language: draft.general?.language,
-        theme: draft.general?.theme,
-        startOnLogin: machine.startOnLogin,
-      });
+      // Language and theme belong to settings.json only (single source).
+      await api.saveMachineConfig({ startOnLogin: machine.startOnLogin });
       onLanguage?.(draft.general?.language ?? 'en');
       onTheme?.(draft.general?.theme ?? 'dark');
       onSaved?.(draft);
-      notify(t('saved'), 'ok');
+      notify(t('common.saved'), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -69,7 +66,7 @@ export default function Settings({
       await api.saveSecret(secretName, secretValue);
       setSecretValue('');
       setSecrets((await api.secrets()).names ?? []);
-      notify(t('savedSecret'), 'ok');
+      notify(t('common.saved'), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -95,7 +92,7 @@ export default function Settings({
         return;
       }
       setRestartNeeded(true);
-      notify(result.warning ?? t('restartRequired'), result.warning ? 'warn' : 'ok');
+      notify(result.warning ?? t('settings.restartRequired'), result.warning ? 'warn' : 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -104,14 +101,14 @@ export default function Settings({
   }
 
   async function rotate() {
-    if (!window.confirm(t('rotateConfirm'))) {
+    if (!window.confirm(t('security.confirm'))) {
       return;
     }
     setBusy(true);
     try {
       const result = await api.rotateToken();
       updateToken(result.token);
-      notify(t('rotated'), 'ok');
+      notify(t('security.rotated'), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -123,7 +120,7 @@ export default function Settings({
     setBusy(true);
     try {
       await api.restart();
-      notify(t('restarting'), 'info');
+      notify(t('settings.restarting'), 'info');
       setTimeout(() => window.location.reload(), 4500);
     } catch (error) {
       notify(error.message, 'error');
@@ -138,7 +135,7 @@ export default function Settings({
       if (result.error) {
         notify(result.message, 'error');
       } else {
-        notify(`${t('reset')}: ${result.reset}`, 'ok');
+        notify(`${t('settings.reset')}: ${result.reset}`, 'ok');
         setConfirmText('');
       }
     } catch (error) {
@@ -164,17 +161,17 @@ export default function Settings({
         className="flex items-center gap-3 border-b px-5 py-3"
         style={{ borderColor: 'var(--border)' }}
       >
-        <h2 className="text-[14px] font-semibold">{t('settings')}</h2>
+        <h2 className="text-[14px] font-semibold">{t('nav.settings')}</h2>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
-            {busy ? t('saving') : t('save')}
+            {busy ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </div>
 
-      <Section title={t('general')}>
+      <Section title={t('settings.general')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('language')}>
+          <Field label={t('settings.language')}>
             <select
               className="select"
               value={draft.general?.language ?? 'en'}
@@ -184,27 +181,27 @@ export default function Settings({
               <option value="tr">Türkçe</option>
             </select>
           </Field>
-          <Field label={t('theme')}>
+          <Field label={t('settings.theme')}>
             <select
               className="select"
               value={draft.general?.theme ?? 'dark'}
               onChange={(event) => patch('general', { theme: event.target.value })}
             >
-              <option value="dark">{t('dark')}</option>
-              <option value="light">{t('light')}</option>
+              <option value="dark">{t('settings.dark')}</option>
+              <option value="light">{t('settings.light')}</option>
             </select>
           </Field>
-          <Field label={t('autoApply')}>
+          <Field label={t('settings.autoApply')}>
             <select
               className="select"
               value={draft.distill?.autoApply ?? 'conflicts-only'}
               onChange={(event) => patch('distill', { autoApply: event.target.value })}
             >
-              <option value="conflicts-only">{t('conflictsOnly')}</option>
-              <option value="ask-all">{t('askAll')}</option>
+              <option value="conflicts-only">{t('settings.conflictsOnly')}</option>
+              <option value="ask-all">{t('settings.askAll')}</option>
             </select>
           </Field>
-          <Field label={t('llmBackend')}>
+          <Field label={t('settings.llmBackend')}>
             <select
               className="select"
               value={draft.llm?.backend ?? 'none'}
@@ -223,12 +220,12 @@ export default function Settings({
               checked={Boolean(machine.startOnLogin)}
               onChange={(event) => setMachine({ ...machine, startOnLogin: event.target.checked })}
             />
-            {t('startOnLogin')}
+            {t('settings.startOnLogin')}
           </label>
         </div>
       </Section>
 
-      <Section title={t('memoryLocation')} description={t('memoryLocationHint')}>
+      <Section title={t('settings.memoryLocation')} description={t('settings.memoryLocationHint')}>
         <div className="flex flex-col gap-3">
           <input
             className="input font-mono text-[12px]"
@@ -238,13 +235,13 @@ export default function Settings({
           />
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn" onClick={() => relocate('adopt')} disabled={busy}>
-              {t('adoptFolder')}
+              {t('settings.adopt')}
             </button>
             <button type="button" className="btn" onClick={() => relocate('move')} disabled={busy}>
-              {t('moveMemory')}
+              {t('settings.move')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => api.openFolder('memory')}>
-              {t('openFolder')}
+              {t('settings.openFolder')}
             </button>
           </div>
 
@@ -253,16 +250,16 @@ export default function Settings({
               className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[12px]"
               style={{ borderColor: 'var(--warn)', background: 'color-mix(in srgb, var(--warn) 8%, transparent)' }}
             >
-              <span>{t('restartRequired')}</span>
+              <span>{t('settings.restartRequired')}</span>
               <button type="button" className="btn ml-auto" onClick={restart} disabled={busy}>
-                {t('restart')}
+                {t('settings.restart')}
               </button>
             </div>
           )}
         </div>
       </Section>
 
-      <Section title={t('routines')}>
+      <Section title={t('settings.routines')}>
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-3">
             <label className="check">
@@ -276,9 +273,9 @@ export default function Settings({
                   })
                 }
               />
-              {t('daily')}
+              {t('settings.daily')}
             </label>
-            <Field label={t('time')}>
+            <Field label={t('settings.time')}>
               <input
                 className="input"
                 type="time"
@@ -304,9 +301,9 @@ export default function Settings({
                   })
                 }
               />
-              {t('weekly')}
+              {t('settings.weekly')}
             </label>
-            <Field label={t('day')}>
+            <Field label={t('settings.day')}>
               <select
                 className="select"
                 value={routines.weekly?.day ?? 'sunday'}
@@ -319,12 +316,12 @@ export default function Settings({
               >
                 {DAYS.map((day) => (
                   <option key={day} value={day}>
-                    {day}
+                    {t(`settings.days.${day}`)}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field label={t('time')}>
+            <Field label={t('settings.time')}>
               <input
                 className="input"
                 type="time"
@@ -342,8 +339,8 @@ export default function Settings({
       </Section>
 
       <Section
-        title={t('projects')}
-        description="Register a project and its code path to enable code maps."
+        title={t('settings.projects')}
+        description={t('settings.projectsDesc')}
         actions={
           <button
             type="button"
@@ -355,25 +352,25 @@ export default function Settings({
               }))
             }
           >
-            {t('add')}
+            {t('common.add')}
           </button>
         }
       >
         <div className="space-y-2">
           {(draft.projects ?? []).length === 0 && (
-            <p className="field-hint">No projects yet. Add one when you want a code map.</p>
+            <p className="field-hint">{t('settings.noProjects')}</p>
           )}
           {(draft.projects ?? []).map((project, index) => (
             <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto_auto]">
               <input
                 className="input"
-                placeholder={t('projectSlug')}
+                placeholder={t('settings.projectSlug')}
                 value={project.slug ?? ''}
                 onChange={(event) => updateProject(index, { slug: event.target.value })}
               />
               <input
                 className="input font-mono text-[12px]"
-                placeholder={t('codePath')}
+                placeholder={t('settings.codePath')}
                 value={project.codePath ?? ''}
                 onChange={(event) => updateProject(index, { codePath: event.target.value })}
               />
@@ -383,7 +380,7 @@ export default function Settings({
                   checked={project.graphify !== false}
                   onChange={(event) => updateProject(index, { graphify: event.target.checked })}
                 />
-                graph
+                {t('settings.graphColumn')}
               </label>
               <button
                 type="button"
@@ -395,16 +392,16 @@ export default function Settings({
                   }))
                 }
               >
-                {t('delete')}
+                {t('common.delete')}
               </button>
             </div>
           ))}
         </div>
       </Section>
 
-      <Section title={t('github')} description={t('neverShown')}>
+      <Section title={t('settings.github')} description={t('settings.neverShown')}>
         <div className="space-y-4">
-          <Field label={t('repoUrl')} hint={t('repoUrlHint')}>
+          <Field label={t('settings.repoUrl')} hint={t('settings.repoUrlHint')}>
             <input
               className="input font-mono text-[12px]"
               placeholder="https://github.com/<user>/<memory-repo>.git"
@@ -419,18 +416,18 @@ export default function Settings({
               checked={draft.git?.autoPushWeekly === true}
               onChange={(event) => patch('git', { autoPushWeekly: event.target.checked })}
             />
-            {t('autoPush')}
+            {t('settings.autoPush')}
           </label>
 
           <div className="space-y-2">
-            <div className="field-label">{t('storedSecrets')}</div>
+            <div className="field-label">{t('settings.storedSecrets')}</div>
             {secrets.length === 0 && <p className="field-hint">—</p>}
             {secrets.map((name) => (
               <div key={name} className="flex items-center gap-3 text-[12px]">
                 <code className="font-mono">{name}</code>
                 <span className="muted">••••••••</span>
                 <button type="button" className="btn btn-ghost ml-auto" onClick={() => removeSecret(name)}>
-                  {t('delete')}
+                  {t('common.delete')}
                 </button>
               </div>
             ))}
@@ -439,25 +436,25 @@ export default function Settings({
           <div className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
             <input
               className="input"
-              placeholder={t('secretName')}
+              placeholder={t('settings.secretName')}
               value={secretName}
               onChange={(event) => setSecretName(event.target.value)}
             />
             <input
               className="input"
               type="password"
-              placeholder={t('secretValue')}
+              placeholder={t('settings.secretValue')}
               value={secretValue}
               onChange={(event) => setSecretValue(event.target.value)}
             />
             <button type="button" className="btn" onClick={saveSecret} disabled={busy}>
-              {t('save')}
+              {t('common.save')}
             </button>
           </div>
         </div>
       </Section>
 
-      <Section title={t('security')} description={t('securityHint')}>
+      <Section title={t('security.title')} description={t('security.hint')}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-md border px-3 py-2 font-mono text-[12px]"
@@ -466,20 +463,20 @@ export default function Settings({
               {tokenVisible ? currentToken() : '•'.repeat(24)}
             </code>
             <button type="button" className="btn" onClick={() => setTokenVisible((value) => !value)}>
-              {tokenVisible ? t('hideToken') : t('showToken')}
+              {tokenVisible ? t('security.hide') : t('security.show')}
             </button>
             <button type="button" className="btn btn-danger" onClick={rotate} disabled={busy}>
-              {t('rotateToken')}
+              {t('security.rotate')}
             </button>
           </div>
-          <p className="field-hint">{t('rotateWarning')}</p>
+          <p className="field-hint">{t('security.warning')}</p>
         </div>
       </Section>
 
-      <Section title={t('reset')} description={t('resetWarning')}>
+      <Section title={t('settings.reset')} description={t('settings.resetWarning')}>
         <div className="max-w-md space-y-3">
           <p className="field-hint">
-            {t('confirmPhrase')}: <code>RESET</code> / <code>RESET ALL</code>
+            {t('settings.confirmPhrase')}: <code>RESET</code> / <code>RESET ALL</code>
           </p>
           <input
             className="input"
@@ -489,10 +486,10 @@ export default function Settings({
           />
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-danger" onClick={() => reset('system')} disabled={busy}>
-              {t('resetSystem')}
+              {t('settings.resetSystem')}
             </button>
             <button type="button" className="btn btn-danger" onClick={() => reset('full')} disabled={busy}>
-              {t('resetFull')}
+              {t('settings.resetFull')}
             </button>
           </div>
         </div>

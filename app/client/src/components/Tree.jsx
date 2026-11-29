@@ -46,9 +46,9 @@ function Node({ node, depth, selected, onSelect }) {
   );
 }
 
-export default function Tree({ entries, selected, onSelect }) {
+export default function Tree({ entries, selected, onSelect, t }) {
   if (!entries?.length) {
-    return <p className="muted p-3 text-xs">No files yet.</p>;
+    return <p className="muted p-3 text-xs">{t('tree.noFiles')}</p>;
   }
   return (
     <div className="p-2">

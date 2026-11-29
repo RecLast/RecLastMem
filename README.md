@@ -26,6 +26,7 @@
 | 5 | [🗂️ Memory model](#5--️-memory-model) | 12 | [🔐 Security](#12--security) |
 | 6 | [📁 Project layout](#6--project-layout) | 13 | [⌨️ Commands](#13--️-commands) |
 | 7 | [🔌 Connect an agent](#7--connect-an-agent) | 14 | [🩺 Troubleshooting](#14--️-troubleshooting) |
+| 15 | [👨‍💻 Developer & credits](#15--developer--credits) | | |
 
 ---
 
@@ -322,10 +323,46 @@ The dashboard token is injected into `index.html` as a meta tag; `/api/session` 
 
 ---
 
+## 15. 👨‍💻 Developer & credits
+
+<p align="center">
+  <strong>👨‍💻 Developer — UmitEski Studio</strong>
+</p>
+
+<p align="center">
+  <a href="https://umiteski.com.tr"><img src="https://img.shields.io/badge/Website-umiteski.com.tr-111827?style=for-the-badge&labelColor=ff5a1f&color=111827" alt="Website" /></a>
+  <a href="mailto:info@umiteski.com.tr"><img src="https://img.shields.io/badge/Email-info%40umiteski.com.tr-111827?style=for-the-badge&labelColor=ff5a1f&color=111827" alt="Email" /></a>
+  <a href="https://github.com/RecLast"><img src="https://img.shields.io/badge/GitHub-RecLast-111827?style=for-the-badge&labelColor=ff5a1f&color=111827&logo=github" alt="GitHub" /></a>
+</p>
+
+### 🙏 Acknowledgements
+
+Thanks to the open-source projects this system is built on:
+
+- ⚡ [Fastify](https://fastify.dev/)
+- ⚛️ [React](https://react.dev/)
+- ⚡ [Vite](https://vite.dev/)
+- 🎨 [Tailwind CSS](https://tailwindcss.com/)
+- 🔌 [Model Context Protocol SDK](https://modelcontextprotocol.io/)
+- 🕸️ [Graphify](https://github.com/Graphify-Labs/graphify)
+- 🟢 [Node.js](https://nodejs.org/)
+
+---
+
 ## 📄 License
 
 GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 
+---
+
 <p align="center">
-  🧠 <strong>RecLastMem</strong> — your agents' memory, on your machine.
+  📅 Last update: November 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.0
+</p>
+
+<p align="center">
+  🟢 Node 20+ &nbsp;·&nbsp; ⚡ Fastify 5 &nbsp;·&nbsp; ⚛️ React 19 &nbsp;·&nbsp; 🔌 MCP 10 tools
+</p>
+
+<p align="center">
+  Made with ❤️ by <a href="https://umiteski.com.tr">UmitEski Studio</a>
 </p>

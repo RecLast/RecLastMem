@@ -39,5 +39,7 @@
     "postject": "^1.0.0-alpha.6",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
-  }
+  },
+  "author": "UmitEski Studio <info@umiteski.com.tr>",
+  "homepage": "https://github.com/RecLast/RecLastMem"
 }

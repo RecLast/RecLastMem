@@ -10,8 +10,6 @@ tags: []
 
 # Project Name
 
-Replace `project-slug` in the frontmatter with the folder name.
-
 ## Goal
 One sentence: what this project is for.
 

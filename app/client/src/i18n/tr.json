@@ -172,6 +172,29 @@
       "saturday": "Cumartesi"
     }
   },
+  "manage": {
+    "departments": "Departmanlar",
+    "departmentsHint": "Departman bir iş alanının kurallarını tutar. Bir alanın kendi tekrar eden standartları olduğunda ekle.",
+    "projects": "Projeler",
+    "projectsHint": "Proje teslim edilebilir bir iştir. Her proje departmanlara ve isteğe bağlı bir kod yoluna bağlanır.",
+    "archived": "Arşiv",
+    "archivedBadge": "Arşivde",
+    "archive": "Arşivle",
+    "restore": "Geri al",
+    "paused": "Duraklatıldı",
+    "projectsUsing": "proje kullanıyor",
+    "id": "Kimlik",
+    "name": "Ad",
+    "description": "Açıklama",
+    "whenToUse": "Ne zaman kullanılır",
+    "goal": "Hedef",
+    "addDepartment": "Departman ekle",
+    "addProject": "Proje ekle",
+    "codeMaps": "Kod haritaları",
+    "codePathHint": "Makineye özel yol. Hafıza deposuna işlenmez.",
+    "archiveConfirm": "\"{name}\" arşive taşınsın mı? Sonra geri alınabilir.",
+    "departmentUsedWarning": "\"{count}\" proje bu departmanı kullanıyor: {projects}. Yine de arşivlensin mi? Projelerin departman bağlarını güncellemen gerekecek."
+  },
   "security": {
     "title": "Güvenlik",
     "hint": "API token'ı paneli ve MCP uç noktasını korur. Bu makinede şifreli saklanır.",

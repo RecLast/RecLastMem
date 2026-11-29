@@ -9,6 +9,7 @@ export const SKIP_DIRS = new Set([
   'graphify',
   '_template',
   '_trash',
+  '_archived',
   '_attachments',
   '.obsidian',
   '.git',

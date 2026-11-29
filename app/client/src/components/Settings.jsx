@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, currentToken, updateToken } from '../api.js';
+import { DepartmentsSection, ProjectsSection } from './Manage.jsx';
 import { Field, Section } from './ui.jsx';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -143,14 +144,6 @@ export default function Settings({
     } finally {
       setBusy(false);
     }
-  }
-
-  function updateProject(index, value) {
-    setDraft((current) => {
-      const projects = [...(current.projects ?? [])];
-      projects[index] = { ...projects[index], ...value };
-      return { ...current, projects };
-    });
   }
 
   const routines = draft.routines ?? {};
@@ -338,66 +331,18 @@ export default function Settings({
         </div>
       </Section>
 
-      <Section
-        title={t('settings.projects')}
-        description={t('settings.projectsDesc')}
-        actions={
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              setDraft((current) => ({
-                ...current,
-                projects: [...(current.projects ?? []), { slug: '', codePath: '', graphify: true }],
-              }))
-            }
-          >
-            {t('common.add')}
-          </button>
-        }
-      >
-        <div className="space-y-2">
-          {(draft.projects ?? []).length === 0 && (
-            <p className="field-hint">{t('settings.noProjects')}</p>
-          )}
-          {(draft.projects ?? []).map((project, index) => (
-            <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto_auto]">
-              <input
-                className="input"
-                placeholder={t('settings.projectSlug')}
-                value={project.slug ?? ''}
-                onChange={(event) => updateProject(index, { slug: event.target.value })}
-              />
-              <input
-                className="input font-mono text-[12px]"
-                placeholder={t('settings.codePath')}
-                value={project.codePath ?? ''}
-                onChange={(event) => updateProject(index, { codePath: event.target.value })}
-              />
-              <label className="check justify-center">
-                <input
-                  type="checkbox"
-                  checked={project.graphify !== false}
-                  onChange={(event) => updateProject(index, { graphify: event.target.checked })}
-                />
-                {t('settings.graphColumn')}
-              </label>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() =>
-                  setDraft((current) => ({
-                    ...current,
-                    projects: (current.projects ?? []).filter((_, position) => position !== index),
-                  }))
-                }
-              >
-                {t('common.delete')}
-              </button>
-            </div>
-          ))}
-        </div>
-      </Section>
+      <DepartmentsSection t={t} notify={notify} />
+
+      <ProjectsSection
+        t={t}
+        notify={notify}
+        settings={draft}
+        onSaveSettings={async (next) => {
+          setDraft(next);
+          await api.saveSettings(next);
+          onSaved?.(next);
+        }}
+      />
 
       <Section title={t('settings.github')} description={t('settings.neverShown')}>
         <div className="space-y-4">

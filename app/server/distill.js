@@ -221,6 +221,13 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
             continue;
           }
 
+          if (change.target.includes('/_archived/')) {
+            throw new DistillError(
+              `${change.target} is archived; restore it before writing`,
+              'target-archived',
+            );
+          }
+
           const target = resolveInside(memoryRoot, change.target);
           plan.push({ index, change, effective, target });
         }

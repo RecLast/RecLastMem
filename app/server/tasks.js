@@ -5,21 +5,17 @@ import { writeManifest } from './manifest.js';
  * Mechanical routines. No LLM is involved, so these can run unattended.
  * Distillation stays manual unless an LLM backend is configured.
  */
-export function createTasks({ memoryRoot, settings, git, graphify, logger }) {
+export function createTasks({ memoryRoot, settings, projectPaths = {}, git, graphify, logger }) {
   async function refreshGraphs() {
     if (!graphify || settings?.graphify?.enabled !== true) {
       return { skipped: 'graphify-disabled' };
     }
-    const projects = settings?.projects ?? [];
     const results = [];
-    for (const project of projects) {
-      if (!project?.slug || project?.graphify === false) {
-        continue;
-      }
+    for (const slug of Object.keys(projectPaths)) {
       try {
-        results.push(await graphify.update({ slug: project.slug }));
+        results.push(await graphify.update({ slug }));
       } catch (error) {
-        results.push({ slug: project.slug, error: error.message });
+        results.push({ slug, error: error.message });
       }
     }
     return results;

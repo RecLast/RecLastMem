@@ -12,6 +12,7 @@ import { createDistillEngine } from './distill.js';
 import { createGraphify } from './graphify.js';
 import { acquireInstanceLock, assertPortAvailable } from './lock.js';
 import { createLogger } from './logger.js';
+import { migrateLegacyProjects } from './migrate-projects.js';
 import { createScheduler } from './scheduler.js';
 import { createTasks } from './tasks.js';
 import { createTray } from './tray.js';
@@ -72,6 +73,32 @@ async function main() {
     fail(error.message);
   }
 
+  try {
+    const migration = await migrateLegacyProjects({
+      memoryRoot: config.memoryRoot,
+      settings,
+      config,
+      templateDir: path.join(repoRoot, 'base', 'projects', '_template'),
+      saveSettings: (next) => {
+        settings = next;
+        fs.writeFileSync(
+          path.join(config.memoryRoot, 'system', 'settings.json'),
+          `${JSON.stringify(next, null, 2)}\n`,
+          'utf8',
+        );
+      },
+      saveConfig: (next) => {
+        config = { ...next };
+        saveMachineConfig(dirs, config);
+      },
+      logger,
+    });
+    settings = migration.settings;
+    config = { ...config, projectPaths: migration.projectPaths };
+  } catch (error) {
+    logger.warn(`project migration failed: ${error.message}`);
+  }
+
   let lock;
   try {
     lock = acquireInstanceLock(dirs.lockFile);
@@ -87,8 +114,20 @@ async function main() {
   }
 
   const git = createGit({ memoryRoot: config.memoryRoot, settings, logger });
-  const graphify = createGraphify({ memoryRoot: config.memoryRoot, settings, logger });
-  const tasks = createTasks({ memoryRoot: config.memoryRoot, settings, git, graphify, logger });
+  const graphify = createGraphify({
+    memoryRoot: config.memoryRoot,
+    settings,
+    projectPaths: config.projectPaths ?? {},
+    logger,
+  });
+  const tasks = createTasks({
+    memoryRoot: config.memoryRoot,
+    settings,
+    projectPaths: config.projectPaths ?? {},
+    git,
+    graphify,
+    logger,
+  });
   const scheduler = createScheduler({
     settings,
     stateFile: path.join(dirs.configDir, 'scheduler.json'),

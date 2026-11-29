@@ -3,9 +3,8 @@
   "memoryRoot": "%USERPROFILE%\\.reclastmem",
   "port": 47831,
   "host": "127.0.0.1",
-  "language": "en",
-  "theme": "dark",
   "startOnLogin": false,
   "openDashboardOnStart": false,
-  "logLevel": "info"
+  "logLevel": "info",
+  "projectPaths": {}
 }

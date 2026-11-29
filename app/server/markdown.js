@@ -142,6 +142,52 @@ export function setUpdatedDate(text, date) {
   return join([...block, ...lines.slice(close + 1)]);
 }
 
+const YAML_PLAIN = /^[A-Za-z0-9][A-Za-z0-9 ._@/+-]*$/;
+const YAML_RESERVED = /^(true|false|null|yes|no|on|off)$/i;
+
+export function yamlValue(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => yamlValue(item)).join(', ')}]`;
+  }
+  if (typeof value === 'boolean' || typeof value === 'number') {
+    return String(value);
+  }
+  const text = String(value ?? '');
+  // Plain scalars stay readable; anything with YAML-significant characters is quoted.
+  if (text.length > 0 && YAML_PLAIN.test(text) && !YAML_RESERVED.test(text)) {
+    return text;
+  }
+  return JSON.stringify(text);
+}
+
+/** Sets or replaces frontmatter fields, creating the block when missing. */
+export function setFrontmatterFields(text, updates) {
+  const lines = splitLines(text);
+
+  if (lines[0]?.trim() !== '---') {
+    const block = Object.entries(updates).map(([key, value]) => `${key}: ${yamlValue(value)}`);
+    return join(['---', ...block, '---', '', ...lines]);
+  }
+
+  const close = lines.findIndex((line, index) => index > 0 && line.trim() === '---');
+  if (close === -1) {
+    return text;
+  }
+
+  const block = lines.slice(1, close);
+  for (const [key, value] of Object.entries(updates)) {
+    const index = block.findIndex((line) => new RegExp(`^${key}\\s*:`).test(line));
+    const line = `${key}: ${yamlValue(value)}`;
+    if (index >= 0) {
+      block[index] = line;
+    } else {
+      block.push(line);
+    }
+  }
+
+  return join(['---', ...block, '---', ...lines.slice(close + 1)]);
+}
+
 /** Adds a frontmatter block when a new file has none. */
 export function ensureFrontmatter(text, { type, scope, owner, date }) {
   if (text.startsWith('---')) {

@@ -172,6 +172,30 @@
       "saturday": "Saturday"
     }
   },
+  "manage": {
+    "departments": "Departments",
+    "departmentsHint": "A department holds rules for one area of work. Add one when an area has its own repeating standards.",
+    "projects": "Projects",
+    "projectsHint": "A project is deliverable work. Each project links to departments and optionally to a code path.",
+    "archived": "Archive",
+    "archivedBadge": "Archived",
+    "archive": "Archive",
+    "restore": "Restore",
+    "archived": "Archived",
+    "paused": "Paused",
+    "projectsUsing": "projects using this",
+    "id": "ID",
+    "name": "Name",
+    "description": "Description",
+    "whenToUse": "When to use",
+    "goal": "Goal",
+    "addDepartment": "Add department",
+    "addProject": "Add project",
+    "codeMaps": "Code maps",
+    "codePathHint": "Machine-specific path. Not committed to the memory repository.",
+    "archiveConfirm": "Move \"{name}\" to the archive? It can be restored later.",
+    "departmentUsedWarning": "\"{count}\" project(s) use this department: {projects}. Archive anyway? Their department links will need updating."
+  },
   "security": {
     "title": "Security",
     "hint": "The API token protects the dashboard and the MCP endpoint. It is stored encrypted on this machine.",

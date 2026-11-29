@@ -5,12 +5,14 @@ import path from 'node:path';
 import { atomicWrite, readIfExists } from './atomic.js';
 import { TOKEN_SECRET_NAME, generateToken } from './api-token.js';
 import { updateGeneralSettings, validateGeneral } from './general-settings.js';
+import { DepartmentError, createDepartmentsService } from './departments.js';
 import { createDistillEngine, DistillError } from './distill.js';
 import { GitError, createGit } from './git.js';
 import { createGraphify, GraphifyError } from './graphify.js';
 import { runHealthCheck } from './health.js';
 import { writeManifest } from './manifest.js';
 import { createMemoryService } from './memory-tools.js';
+import { ProjectError, createProjectsService } from './projects.js';
 import { PathViolationError, resolveInside, toPosix } from './paths.js';
 import {
   RelocateError,
@@ -78,7 +80,7 @@ async function copyDir(source, target) {
 }
 
 export function registerApiRoutes(app, ctx) {
-  const { memoryRoot, dirs, state, logger, version } = ctx;
+  const { memoryRoot, dirs, state, logger, version, repoRoot } = ctx;
 
   const guard = (handler) => async (request, reply) => {
     try {
@@ -105,9 +107,194 @@ export function registerApiRoutes(app, ctx) {
 
   const engine = () => createDistillEngine({ memoryRoot, settings: state.settings, logger });
   const git = () => createGit({ memoryRoot, settings: state.settings, logger });
-  const graphify = () => createGraphify({ memoryRoot, settings: state.settings, logger });
+  const graphify = () =>
+    createGraphify({
+      memoryRoot,
+      settings: state.settings,
+      projectPaths: state.config.projectPaths ?? {},
+      logger,
+    });
+
+  const departments = () => createDepartmentsService({ memoryRoot });
+  const projects = () =>
+    createProjectsService({
+      memoryRoot,
+      templateDir: path.join(repoRoot, 'base', 'projects', '_template'),
+    });
 
   // Token and Host checks run in app.js (onRequest) before any route here.
+
+  app.get(
+    '/api/departments',
+    guard(async () => {
+      const service = departments();
+      const list = await service.list();
+      return {
+        ...list,
+        active: list.active.map((item) => ({ ...item, references: service.references(item.id) })),
+      };
+    }),
+  );
+
+  app.post(
+    '/api/departments',
+    guard(async (request) => {
+      try {
+        const created = await departments().create(request.body ?? {});
+        await writeManifest(memoryRoot);
+        return created;
+      } catch (error) {
+        if (error instanceof DepartmentError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.put(
+    '/api/departments/:id',
+    guard(async (request) => {
+      try {
+        const updated = await departments().update(request.params.id, request.body ?? {});
+        await writeManifest(memoryRoot);
+        return updated;
+      } catch (error) {
+        if (error instanceof DepartmentError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.post(
+    '/api/departments/:id/archive',
+    guard(async (request) => {
+      try {
+        const result = await departments().archive(request.params.id);
+        await writeManifest(memoryRoot);
+        return result;
+      } catch (error) {
+        if (error instanceof DepartmentError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.post(
+    '/api/departments/:id/restore',
+    guard(async (request) => {
+      try {
+        const result = await departments().restore(request.params.id);
+        await writeManifest(memoryRoot);
+        return result;
+      } catch (error) {
+        if (error instanceof DepartmentError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.get(
+    '/api/projects',
+    guard(async () => projects().list({ codePaths: state.config.projectPaths ?? {} })),
+  );
+
+  app.post(
+    '/api/projects',
+    guard(async (request) => {
+      try {
+        const created = await projects().create(request.body ?? {}, {
+          codePaths: state.config.projectPaths ?? {},
+        });
+        if (request.body?.codePath) {
+          const projectPaths = {
+            ...(state.config.projectPaths ?? {}),
+            [created.created]: String(request.body.codePath),
+          };
+          const next = { ...state.config, projectPaths };
+          await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+          state.config = next;
+        }
+        await writeManifest(memoryRoot);
+        return {
+          ...created,
+          codePath: state.config.projectPaths?.[created.created] ?? request.body?.codePath ?? null,
+        };
+      } catch (error) {
+        if (error instanceof ProjectError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.put(
+    '/api/projects/:slug',
+    guard(async (request) => {
+      try {
+        const { codePath, ...fields } = request.body ?? {};
+        const updated = await projects().update(request.params.slug, fields);
+        if (codePath !== undefined) {
+          const projectPaths = { ...(state.config.projectPaths ?? {}) };
+          if (codePath === null || codePath === '') {
+            delete projectPaths[request.params.slug];
+          } else {
+            projectPaths[request.params.slug] = String(codePath);
+          }
+          const next = { ...state.config, projectPaths };
+          await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
+          state.config = next;
+        }
+        await writeManifest(memoryRoot);
+        return updated;
+      } catch (error) {
+        if (error instanceof ProjectError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.post(
+    '/api/projects/:slug/archive',
+    guard(async (request) => {
+      try {
+        const result = await projects().archive(request.params.slug);
+        await writeManifest(memoryRoot);
+        return result;
+      } catch (error) {
+        if (error instanceof ProjectError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.post(
+    '/api/projects/:slug/restore',
+    guard(async (request) => {
+      try {
+        const result = await projects().restore(request.params.slug);
+        await writeManifest(memoryRoot);
+        return result;
+      } catch (error) {
+        if (error instanceof ProjectError) {
+          return { error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    }),
+  );
+
   app.get(
     '/api/tree',
     guard(async () => ({ root: memoryRoot, entries: buildTree(memoryRoot, memoryRoot) })),

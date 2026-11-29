@@ -38,18 +38,19 @@ async function probe(command, args = ['--version']) {
 export function createGraphify({
   memoryRoot,
   settings = {},
+  projectPaths = {},
   logger,
   runCommand = execFileAsync,
 }) {
   function projectConfig(slug) {
-    const project = (settings?.projects ?? []).find((entry) => entry.slug === slug);
-    if (!project) {
-      throw new GraphifyError(`project ${slug} is not registered in settings`, 'project-not-found');
+    const codePath = projectPaths[slug];
+    if (!codePath) {
+      throw new GraphifyError(`project ${slug} has no code path`, 'project-not-found');
     }
-    if (!project.codePath || !fs.existsSync(project.codePath)) {
-      throw new GraphifyError(`code path for ${slug} does not exist: ${project.codePath}`, 'code-path-missing');
+    if (!fs.existsSync(codePath)) {
+      throw new GraphifyError(`code path for ${slug} does not exist: ${codePath}`, 'code-path-missing');
     }
-    return project;
+    return { slug, codePath };
   }
 
   function snapshotDir(slug) {
@@ -169,8 +170,8 @@ export function createGraphify({
     async status() {
       const detection = await this.detect();
       const projects = [];
-      for (const project of settings?.projects ?? []) {
-        const dir = snapshotDir(project.slug);
+      for (const [slug, codePath] of Object.entries(projectPaths)) {
+        const dir = snapshotDir(slug);
         const metaRaw = await readIfExists(path.join(dir, 'meta.json'));
         let meta = null;
         if (metaRaw) {
@@ -181,9 +182,9 @@ export function createGraphify({
           }
         }
         projects.push({
-          slug: project.slug,
-          codePath: project.codePath ?? null,
-          enabled: project.graphify !== false,
+          slug,
+          codePath: codePath ?? null,
+          enabled: settings?.graphify?.enabled === true,
           hasSnapshot: Boolean(meta),
           meta,
         });

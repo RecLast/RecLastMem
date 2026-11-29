@@ -86,14 +86,6 @@ export function validateMachineConfig(config) {
     errors.push('memoryRoot must be a non-empty path');
   }
 
-  if (config.language !== undefined && typeof config.language !== 'string') {
-    errors.push('language must be a string');
-  }
-
-  if (config.theme !== undefined && !['dark', 'light'].includes(config.theme)) {
-    errors.push('theme must be "dark" or "light"');
-  }
-
   return { ok: errors.length === 0, errors };
 }
 
@@ -133,8 +125,6 @@ export function loadMachineConfig({ repoRoot, dirs }) {
     ...parsed,
     port: parsed.port ?? DEFAULT_PORT,
     host: parsed.host ?? DEFAULT_HOST,
-    language: parsed.language ?? 'en',
-    theme: parsed.theme ?? 'dark',
     memoryRoot: path.resolve(expandEnv(parsed.memoryRoot, process.env)),
   };
 

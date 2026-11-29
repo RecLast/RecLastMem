@@ -1,290 +1,331 @@
-# RecLastMem
+# 🧠 RecLastMem
 
-A local-first memory system for AI coding agents. Notes are written to a daily inbox,
-distilled into permanent markdown memory, and backed up to a private Git repository.
+> **Local-first memory for AI coding agents.**  
+> Notes go to a daily inbox, distillation turns them into permanent markdown memory, and a private Git repository keeps a backup.
 
-Built for Windows 10/11. No database, no cloud service, no telemetry.
+[![License](https://img.shields.io/badge/license-AGPL--3.0-3b82f6?style=flat-square)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
+[![MCP](https://img.shields.io/badge/MCP-10%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
+[![Version](https://img.shields.io/badge/version-1.0-111827?style=flat-square)](#)
+
+🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
+
+![RecLastMem dashboard](assets/dashboard.png)
+
+---
+
+## 📑 Table of contents
+
+| # | Section | # | Section |
+|---|---------|---|---------|
+| 1 | [💡 Why it exists](#1--why-it-exists) | 8 | [🧩 MCP tools](#8--mcp-tools) |
+| 2 | [✨ Features](#2--features) | 9 | [🚀 Getting started](#9--getting-started) |
+| 3 | [🔄 How it works](#3--how-it-works) | 10 | [🪟 Background & EXE](#10--background--exe) |
+| 4 | [🧰 Tech stack](#4--tech-stack) | 11 | [⚙️ Configuration](#11--️-configuration) |
+| 5 | [🗂️ Memory model](#5--️-memory-model) | 12 | [🔐 Security](#12--security) |
+| 6 | [📁 Project layout](#6--project-layout) | 13 | [⌨️ Commands](#13--️-commands) |
+| 7 | [🔌 Connect an agent](#7--connect-an-agent) | 14 | [🩺 Troubleshooting](#14--️-troubleshooting) |
+
+---
+
+## 1. 💡 Why it exists
+
+Agents forget everything between sessions, and reading a whole notes vault wastes context.
+RecLastMem gives every agent one small entry point, a safe write path, and a review step
+that keeps permanent memory consistent.
+
+| Problem | RecLastMem |
+|---------|------------|
+| Agents start from zero every session | One short index + a manifest of the memory |
+| Agents rewrite or corrupt notes | Agents can only append to the inbox and write proposals |
+| Duplicate and contradictory facts pile up | Distillation deduplicates and asks about conflicts |
+| Notes grow without limit | Daily notes are deleted after distillation; git keeps history |
+| Backups leak private data | Only distilled memory is committed, to a **private** repo |
+
+---
+
+## 2. ✨ Features
+
+| Area | What you get |
+|------|----------------|
+| 🧠 **Two layers** | A temporary daily inbox and curated permanent memory |
+| ✍️ **Safe writes** | Agents write only to `inbox/`; canonical files change only through distillation |
+| ⚖️ **Conflict review** | Contradictions become a three-option card: accept new, keep existing, keep both |
+| 🗂️ **Departments & projects** | "How we work" vs "what we are building"; archive instead of delete |
+| 🔎 **Small context** | `memory_index` + `manifest.json` instead of reading the whole vault |
+| 🖥️ **Dashboard** | Tree, preview-first editor, distillation queue, settings, health, code maps |
+| 🔌 **MCP everywhere** | OpenCode, Cursor, Antigravity, Codex, Claude Code; HTTP or stdio |
+| 🔐 **Local only** | Listens on `127.0.0.1`, Host/Origin guard, per-machine API token |
+| 🧾 **Private backup** | Commit and push distilled memory only; private-repo check before push |
+| 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, single-file EXE |
+| 🌍 **EN / TR** | English default, Turkish available; rules stay in English for token efficiency |
+| 🕸️ **Optional code maps** | Graphify snapshots per project, restored when a project moves |
+
+---
+
+## 3. 🔄 How it works
 
 ```
-OpenCode / Cursor / Antigravity / Codex / Claude Code
-                    │  MCP (http://127.0.0.1:47831/mcp)
-                    ▼
-              RecLastMem service
-     ┌──────────────┼───────────────┐
-     │              │               │
- dashboard       scheduler      git backup
-     │              │               │
-     ▼              ▼               ▼
-        ~/.reclastmem  (markdown, your machine)
-        ├─ AGENTS.md, manifest.json
-        ├─ system/        rules, schema, distillation protocol
-        ├─ departments/   how we work
-        ├─ projects/      what we are working on + Graphify snapshot
-        ├─ inbox/         daily notes (never committed)
-        └─ proposals/     distillation output (never committed)
+Agent (OpenCode / Cursor / Antigravity / Codex / Claude Code)
+   │  MCP tools: memory_log, memory_propose, memory_index …
+   ▼
+RecLastMem service  ── dashboard ── scheduler ── git backup
+   │
+   ▼
+~/.reclastmem  (private, local)
+   ├─ inbox/      today's notes        → deleted after distillation
+   ├─ proposals/  distilled changes    → applied or rejected
+   ├─ system/     rules, schema, index
+   ├─ departments software, design, …  ("how we work")
+   └─ projects/   decisions, bugs, tasks, code map ("what we build")
 ```
 
-## Why it exists
+1. **Log** — an agent appends a note to `inbox/YYYY-MM-DD.md`.
+2. **Freeze** — distillation moves the day into a batch.
+3. **Propose** — an agent reads the batch and writes proposals; canonical files are untouched.
+4. **Review** — you approve changes; conflicts are explicit questions.
+5. **Apply** — accepted changes are written, the manifest is rebuilt, the batch is deleted.
+6. **Back up** — distilled memory is committed and pushed to your private repository.
 
-Agents forget everything between sessions, and reading a whole notes vault wastes
-context. RecLastMem gives every agent one small entry point, a safe write path, and
-a review step that keeps permanent memory consistent.
+---
 
-- **Two layers.** A daily inbox is temporary. Permanent memory is curated.
-- **Agents cannot corrupt memory.** They append to `inbox/` and write proposals.
-  Only distillation writes to `system/`, `departments/` and `projects/`.
-- **Conflicts are questions, not overwrites.** When a new fact contradicts an
-  existing decision, you choose: accept new, keep existing, or keep both.
-- **Small reading cost.** Agents start from a short index and a manifest, not the
-  whole vault.
-- **Backup is opt-in and private.** Only distilled memory is committed. Daily notes
-  never leave the machine.
+## 4. 🧰 Tech stack
 
-## Requirements
+| Layer | Technology |
+|-------|------------|
+| Runtime | 🟢 **Node.js 20+** on Windows 10/11 |
+| Server | ⚡ **Fastify 5** + Node built-ins |
+| MCP | 🔌 `@modelcontextprotocol/sdk` — Streamable HTTP, stateless |
+| Dashboard | ⚛️ **React 19**, 🛠️ **Vite 8**, 🎨 **Tailwind CSS 4** |
+| Storage | 📄 **Markdown + Git** — no database |
+| Secrets | 🔐 **Windows DPAPI** (`%APPDATA%\RecLastMem\secrets.json`) |
+| Code maps | 🕸️ **Graphify** (optional, Python + uv) |
+| Packaging | 📦 **Node SEA** single executable + PowerShell tray |
+
+---
+
+## 5. 🗂️ Memory model
+
+```
+~/.reclastmem/
+├─ AGENTS.md  CLAUDE.md  manifest.json
+├─ system/        settings.json, INDEX.md, rules.md, schema.md,
+│                 distill-protocol.md, conflict-policy.md
+├─ departments/   <id>/_base.md
+├─ projects/      <slug>/index.md, decisions.md, bugs.md, tasks.md, graphify/
+├─ inbox/         YYYY-MM-DD.md  (git-ignored, deleted after distillation)
+├─ proposals/     <batch>.json   (git-ignored)
+└─ _archived/     archived departments and projects
+```
+
+| Rule | Behaviour |
+|------|-----------|
+| Single owner | A fact lives in exactly one file; others link to it |
+| Priority | Project rule > department rule > global rule |
+| Identity | No IDs: file path + heading anchor, plus an `updated` date |
+| Size | 200-line soft limit per canonical file |
+| Archive | "Delete" moves to `_archived/`, never removes content |
+| Distillation | Never writes into archived files |
+
+---
+
+## 6. 📁 Project layout
+
+```
+RecLastMem/
+├─ app/
+│  ├─ server/      Fastify, MCP, distillation, git, scheduler, security
+│  └─ client/      React dashboard (Vite + Tailwind)
+├─ base/           Memory template copied on first run and reset
+├─ examples/       MCP client configs + sample memory
+├─ scripts/        manifest, health, e2e, bench, EXE build, autostart
+├─ assets/         README images
+└─ config.example.json  secrets.example.json
+```
+
+---
+
+## 7. 🔌 Connect an agent
+
+The endpoint is `http://127.0.0.1:47831/mcp` and **every request needs the API token**:
+
+```
+Authorization: Bearer <token>
+```
+
+Open the dashboard → **Connect**. It shows the endpoint and token, generates
+copy-ready configuration per client, can open each config folder, and runs a live
+self-test of the endpoint.
+
+| Client | Config |
+|--------|--------|
+| OpenCode | `opencode.jsonc` → `mcp.servers.reclastmem` (`protocol: "legacy"`) |
+| Cursor | `~/.cursor/mcp.json` |
+| Antigravity | `~/.gemini/config/mcp_config.json` |
+| Codex | `~/.codex/config.toml` |
+| Claude Code | `claude mcp add --transport http …` |
+
+Ready-made files: [`examples/mcp`](examples/mcp/README.md).
+
+Verify with the agent: **“call memory_index”** — it should return the memory map.
+
+---
+
+## 8. 🧩 MCP tools
+
+| Tool | Purpose |
+|------|---------|
+| `memory_index` | Memory map and project list. Call first. |
+| `memory_list` | List canonical files from the manifest. |
+| `memory_read` | Read one canonical file. |
+| `memory_search` | Text search, up to 20 results. |
+| `memory_log` | Append a note to today's inbox. The only agent write path. |
+| `memory_inbox_pending` | Daily notes, batches and proposals waiting. |
+| `memory_read_batch` | Read one distillation batch. |
+| `memory_propose` | Write distillation proposals; never touches canonical files. |
+| `project_scan` | Register a workspace folder and build its first code map. |
+| `graph_summary` | Stored Graphify report for a project. |
+
+`project_scan` derives the slug, name, goal, stack (Node, TypeScript, PHP, Python,
+Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
+machine config, and runs `graphify update` when Graphify is available.
+
+---
+
+## 9. 🚀 Getting started
+
+### Requirements
 
 | Requirement | Notes |
 |-------------|-------|
-| Windows 10/11 | DPAPI credential storage and the tray icon are Windows-specific in v1 |
-| Node.js 20.11+ | `node --version` |
-| Git | Needed for history and backup |
-| GitHub CLI (`gh`) | Optional, but required for the private-repository check before push |
-| Python 3.11+ and `uv` | Optional, only for Graphify code maps |
+| 🪟 Windows 10/11 | DPAPI, tray and packaging are Windows-specific in v1 |
+| 🟢 Node.js 20.11+ | `node --version` |
+| 🌿 Git | History and backup |
+| 🐙 GitHub CLI | Optional; needed for the private-repo check before push |
+| 🐍 Python 3.11+ and `uv` | Optional; only for Graphify code maps |
 
-## Install from source
+### Run from source
 
 ```powershell
 git clone https://github.com/RecLast/RecLastMem.git
 cd RecLastMem
 npm install
 npm run build
-```
-
-Or just run the launcher; it installs dependencies and builds the dashboard on first use:
-
-```powershell
 .\start-reclastmem.bat
 ```
 
-For a windowless start (system tray only):
+Dashboard: `http://127.0.0.1:47831`
+
+### First run in five minutes
+
+1. **Settings → Departments** — add the areas you work in.
+2. **Settings → Projects** — add a project, or use **Scan an existing project** and point at a folder.
+3. **Connect** — copy your client configuration and restart that client.
+4. Ask the agent to `memory_log` a note, then open **Distill**, start it, review and apply.
+5. Optional: add your private memory repository in **Settings → GitHub** and press **Upload to GitHub**.
+
+---
+
+## 10. 🪟 Background & EXE
+
+Build a standalone Windows folder (no Node install required on the target):
 
 ```powershell
-wscript start-reclastmem-hidden.vbs
+npm run build
+npm run build:exe      # → release/RecLastMem
 ```
-
-Enable start with Windows (no administrator rights needed):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
-```
-
-Remove it with `scripts\remove-autostart.ps1`.
-
-Stop a hidden instance:
-
-```powershell
-.\stop-reclastmem.bat
-```
-
-## First run
-
-The service writes `%APPDATA%\RecLastMem\config.json` from `config.example.json` and
-creates the memory folder from `base/` on first start. Default port is `47831`; the
-dashboard opens at `http://127.0.0.1:47831`.
-
-The settings page covers:
-
-- **General** — language (English/Turkish), theme (dark/light), start with Windows, Obsidian shortcut
-- **Memory location** — move the memory to another folder, or adopt an existing one
-- **Departments and projects** — add, edit and archive. "Delete" moves an item to the archive; nothing is removed permanently
-- **Security** — show or rotate the API token
-- **Distillation** — `conflicts-only` (default) or `ask-all`
-- **Routines** — daily and weekly mechanical jobs
-- **Projects** — slug, code path, Graphify on/off
-- **Credentials** — GitHub token or API keys, encrypted with Windows DPAPI
-- **Reset** — system files only, or full reset with a backup
-
-## First run walkthrough
-
-1. Start the service. The dashboard opens at `http://127.0.0.1:47831`.
-2. Open **Settings → Departments** and add the areas you work in (for example `video`).
-   A department holds the rules for one kind of work.
-3. Open **Settings → Projects** and add your first project: slug, name, goal, and the
-   departments it uses. The code path is optional and stays on this machine.
-4. Open **Connect**, copy the configuration for your editor, and restart that editor.
-5. Ask the agent: `call memory_index`. It should return the memory map.
-6. Ask the agent: `log this note: first test`. It lands in today's inbox.
-7. Open **Distill**, press **Start distillation**, paste the prompt into the agent,
-   review the proposal, then press **Apply**.
-8. Optional: add your private memory repository in **Settings → GitHub** and press
-   **Upload to GitHub**.
-
-## Concepts
-
-| Term | Meaning |
-|------|---------|
-| Inbox | Today's temporary notes. Written by agents, never committed. |
-| Distillation | Turning inbox notes into permanent memory, with conflict review. |
-| Department | How work is done in one area: standards and checklists. |
-| Project | Deliverable work: goal, decisions, bugs, tasks, optional code map. |
-| Archive | "Delete" without losing anything. Archived items are restorable. |
-| Code map | Graphify snapshot of a project's code, stored with the project. |
-
-## Connect your agents
-
-The MCP endpoint is `http://127.0.0.1:47831/mcp` (Streamable HTTP, stateless).
-Every request needs the API token: `Authorization: Bearer <token>`.
-The dashboard's **Connect** tab generates copy-ready configuration for every client,
-opens their config folders, and can run a live self-test.
-
-Ready-made files also live in [`examples/mcp`](examples/mcp/README.md).
-
-| Client | Where |
-|--------|-------|
-| Cursor | `~/.cursor/mcp.json` → `examples/mcp/cursor.json` |
-| OpenCode | `opencode.jsonc` → `examples/mcp/opencode.jsonc` (set `"protocol": "legacy"`) |
-| Codex | `~/.codex/config.toml` → `examples/mcp/codex-config.toml` |
-| Claude Code | `.mcp.json` → `examples/mcp/claude-code.mcp.json` |
-| Antigravity | IDE MCP settings → `examples/mcp/antigravity.md` |
-
-If a client only supports stdio, run `npm run mcp` and point the client at that command.
-
-Verify the connection by asking the agent to call `memory_index`.
-
-## Tools exposed over MCP
-
-| Tool | Purpose |
-|------|---------|
-| `memory_index` | Memory map and project list. Call first. |
-| `memory_list` | List canonical files. |
-| `memory_read` | Read one canonical file. |
-| `memory_search` | Text search, max 20 results. |
-| `memory_log` | Append a note to today's inbox. |
-| `memory_inbox_pending` | Daily notes, batches and proposals waiting. |
-| `memory_read_batch` | Read one distillation batch. |
-| `memory_propose` | Write proposals; never touches canonical files. |
-| `graph_summary` | Stored Graphify report for a project. |
-
-## Distillation
-
-1. Open **Distill** in the dashboard and press **Start distillation**.
-   Daily notes move to `inbox/processing/` as a dated batch.
-2. Copy the prompt into your coding agent. It reads the batch, reads the relevant
-   memory files, and saves a proposal with `memory_propose`.
-3. Review the changes. Conflicts appear as a card with three options: accept new,
-   keep existing, or keep both.
-4. Press **Apply**. Accepted changes are written, `manifest.json` is rebuilt, and the
-   batch is deleted.
-
-Daily notes are temporary. They are deleted after a successful apply and never
-committed, so the repository grows with topics, not with days.
-
-Scheduled distillation is optional. Set `llm.backend` to `claude`, `codex`, `gemini`
-or `opencode` to let the scheduler call that CLI. It is `none` by default, so
-distillation stays manual.
-
-## Backup
-
-Generate a backup by pressing **Upload to GitHub** (or let the weekly routine do it).
-
-Before pushing, the service:
-
-1. refuses to continue unless `gh` reports the repository as **private**,
-2. scans staged files for secret patterns,
-3. refuses to push when the remote has commits you do not have. Force push is never used.
-
-`inbox/` and `proposals/` are listed in the memory repository's `.gitignore`.
-
-## Security
-
-- The service listens on `127.0.0.1` only.
-- Mutating HTTP endpoints require a per-machine token; it is generated on first run
-  and stored in `%APPDATA%\RecLastMem\config.json`.
-- Secrets are encrypted with Windows DPAPI in `%APPDATA%\RecLastMem\secrets.json`.
-  The repository only ships an empty `secrets.example.json`; the real file is created
-  on first run and never leaves the machine. Values are never returned by the API and
-  never written to the memory repository.
-- Passwords, API keys, tokens, IBAN, card/ID numbers and home addresses are rejected
-  on every write path.
-- The public repository never contains memory content. Your memory is a separate,
-  private repository.
-
-## Reset
-
-| Action | Effect |
-|--------|--------|
-| Reset system files | Restores `system/` and department `_base.md` from `base/`. Projects untouched. |
-| Full reset | Rebuilds the memory folder from `base/`. Projects are removed after a backup. |
-
-Both actions take a backup under `%APPDATA%\RecLastMem\backups\` first. If a remote
-backup is configured, the service compares histories and warns when they differ.
-Type `RESET` or `RESET ALL` to confirm.
-
-## Background mode and the Windows build
-
-Build a standalone Windows build (Node SEA, no Node install required on the target):
-
-```powershell
-npm run build           # dashboard bundle
-npm run build:exe       # release/RecLastMem
-```
-
-`release/RecLastMem/` contains:
 
 | File | Purpose |
 |------|---------|
-| `RecLastMem.exe` | The service with the server bundled |
+| `RecLastMem.exe` | Service with the server bundled (Node SEA) |
 | `Start-RecLastMem.vbs` | Windowless start (recommended) |
 | `Stop-RecLastMem.bat` | Stops the service and clears the lock |
 | `base/`, `app/client/dist/` | Memory template and dashboard assets |
-| `app/server/tray.ps1` | Tray icon script |
 
-The tray icon appears in the notification area. Double-click opens the dashboard;
-the menu can open the memory folder or stop the service. The tray closes itself
-when the service stops.
-
-Enable start with Windows for the packaged app:
+The tray icon shows the service is alive. Double-click opens the dashboard; the menu
+opens the memory folder or stops the service. The tray exits when the service stops.
 
 ```powershell
+# Start with Windows (packaged app)
 powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 ```
 
-Runtime data always stays in `%APPDATA%\RecLastMem` (config, logs, encrypted
-token), independently of where the app folder lives.
+---
 
-## Development
+## 11. ⚙️ Configuration
 
-```powershell
-npm test        # unit and integration tests (node:test)
-npm run lint    # ESLint
-npm run build   # build the dashboard
-npm run e2e     # start a real server against a temp memory root
-npm run selftest
-npm run manifest -- --root <path>
-npm run health -- --root <path>
-```
+| File | Location | Committed | Contents |
+|------|----------|-----------|----------|
+| `config.example.json` | repository | ✅ | Template, no secrets |
+| `config.json` | `%APPDATA%\RecLastMem\` | ❌ | Port, memory path, autostart, project paths |
+| `settings.example.json` | memory repo (`system/`) | ✅ | Template for memory behaviour |
+| `settings.json` | memory repo (`system/`) | ✅ | Language, theme, routines, limits, Git backup |
+| `secrets.example.json` | repository | ✅ | Empty template |
+| `secrets.json` | `%APPDATA%\RecLastMem\` | ❌ | DPAPI-encrypted secrets (API token, GitHub, LLM keys) |
 
-Layout:
+Language and theme have a single source: `system/settings.json`. Daily notes and
+proposals are git-ignored and never uploaded.
 
-```
-app/server/     service: config, paths, secrets, atomic writes, MCP, distillation, git, scheduler
-app/client/     React dashboard (Vite, Tailwind)
-app/shared/     shared secret patterns
-base/           memory template copied on first run and reset
-scripts/        manifest, health check, self-test, end-to-end check, autostart
-examples/       MCP client configs
-```
+---
 
-## Troubleshooting
+## 12. 🔐 Security
+
+| Control | Detail |
+|---------|--------|
+| Network | Listens on `127.0.0.1` only |
+| DNS rebinding | `Host` allowlist (`127.0.0.1:<port>`, `localhost:<port>`) → `421` |
+| CSRF | `Origin` allowlist when the header is present → `403` |
+| API auth | `x-reclastmem-token` on every `/api` route except `/api/health` |
+| MCP auth | `Authorization: Bearer <token>` on every MCP request |
+| Token storage | DPAPI-encrypted secret store; never in `config.json` or the repo |
+| Token rotation | Settings → Security; old token stops working immediately |
+| Secrets | Rejected on every write path (passwords, API keys, IBAN, card/ID, addresses) |
+| Path safety | All paths normalised inside the memory root |
+| Backup | Private-repo check, secret scan and divergence check before push; no force push |
+
+The dashboard token is injected into `index.html` as a meta tag; `/api/session` never returns it.
+
+---
+
+## 13. ⌨️ Commands
+
+| Command | Purpose |
+|---------|---------|
+| `npm start` | Start the service |
+| `npm run dev` | Start with file watching |
+| `npm run build` | Build the dashboard |
+| `npm run build:exe` | Build `release/RecLastMem` |
+| `npm test` | Unit and integration tests (`node:test`) |
+| `npm run lint` | ESLint |
+| `npm run e2e` | Full walkthrough against a temp memory root |
+| `npm run selftest` | Template, manifest and health check |
+| `npm run bench` | 300-file scale check |
+| `npm run mcp` | stdio MCP server for clients without HTTP |
+| `npm run manifest` | Rebuild `manifest.json` |
+| `npm run health` | Run the memory health check |
+
+---
+
+## 14. 🩺 Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| `port already in use` | Change `port` in `%APPDATA%\RecLastMem\config.json` and update the client URL |
-| `another instance is running` | Close the other instance or delete `%APPDATA%\RecLastMem\instance.lock` |
-| Agent cannot connect | Confirm the service is running and the URL matches the configured port |
-| Push refused: visibility | The memory repository is not private, or `gh auth login` is missing |
-| Push refused: diverged | Pull the remote changes first; force push is intentionally disabled |
-| Graphify unavailable | Install Python 3.11+ and `uv tool install graphifyy`; the rest keeps working |
+| `port already in use` | Change `port` in `%APPDATA%\RecLastMem\config.json`, update client URLs |
+| `another instance is running` | Close it, or delete `%APPDATA%\RecLastMem\instance.lock` |
+| Agent cannot connect | Service running? URL matches the port? Token copied? |
+| `401` from the agent | Token rotated; copy the card again from Connect |
+| Push refused: visibility | Memory repo is not private, or `gh auth login` is missing |
+| Push refused: diverged | Pull first; force push is intentionally disabled |
+| Graphify unavailable | `uv tool install graphifyy`; the rest keeps working |
+| Obsidian button does nothing | Obsidian is not installed; Windows asks which app to use |
 
-## License
+---
 
-GNU Affero General Public License v3.0. See [LICENSE](LICENSE).
+## 📄 License
+
+GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
+
+<p align="center">
+  🧠 <strong>RecLastMem</strong> — your agents' memory, on your machine.
+</p>

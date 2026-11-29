@@ -103,6 +103,32 @@ The settings page covers:
 - **Credentials** — GitHub token or API keys, encrypted with Windows DPAPI
 - **Reset** — system files only, or full reset with a backup
 
+## First run walkthrough
+
+1. Start the service. The dashboard opens at `http://127.0.0.1:47831`.
+2. Open **Settings → Departments** and add the areas you work in (for example `video`).
+   A department holds the rules for one kind of work.
+3. Open **Settings → Projects** and add your first project: slug, name, goal, and the
+   departments it uses. The code path is optional and stays on this machine.
+4. Open **Connect**, copy the configuration for your editor, and restart that editor.
+5. Ask the agent: `call memory_index`. It should return the memory map.
+6. Ask the agent: `log this note: first test`. It lands in today's inbox.
+7. Open **Distill**, press **Start distillation**, paste the prompt into the agent,
+   review the proposal, then press **Apply**.
+8. Optional: add your private memory repository in **Settings → GitHub** and press
+   **Upload to GitHub**.
+
+## Concepts
+
+| Term | Meaning |
+|------|---------|
+| Inbox | Today's temporary notes. Written by agents, never committed. |
+| Distillation | Turning inbox notes into permanent memory, with conflict review. |
+| Department | How work is done in one area: standards and checklists. |
+| Project | Deliverable work: goal, decisions, bugs, tasks, optional code map. |
+| Archive | "Delete" without losing anything. Archived items are restorable. |
+| Code map | Graphify snapshot of a project's code, stored with the project. |
+
 ## Connect your agents
 
 The MCP endpoint is `http://127.0.0.1:47831/mcp` (Streamable HTTP, stateless).

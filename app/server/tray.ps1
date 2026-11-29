@@ -53,8 +53,7 @@ $itemExit.add_Click({
 
 $notify.add_MouseDoubleClick({ Start-Process $url })
 $notify.ContextMenuStrip = $menu
-# No balloon tip: Windows attributes it to powershell.exe, which shows the wrong
-# app name. The tray icon tooltip and menu are branded correctly.
+$notify.ShowBalloonTip(2500, "RecLastMem", "Arka planda calisiyor. Panel icin simgeye cift tikla.", [System.Windows.Forms.ToolTipIcon]::Info)
 
 # Exit with the service: three consecutive failed health checks (~15s).
 $script:failures = 0

@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, loadSession } from './api.js';
 import Connect from './components/Connect.jsx';
+import Dashboard from './components/Dashboard.jsx';
 import Distill from './components/Distill.jsx';
 import Editor from './components/Editor.jsx';
 import Graphify from './components/Graphify.jsx';
 import Health from './components/Health.jsx';
 import Settings from './components/Settings.jsx';
 import Tree from './components/Tree.jsx';
-import { EmptyState, Icon } from './components/ui.jsx';
+import { EmptyState, Icon, IconButton } from './components/ui.jsx';
 import { translator } from './i18n.js';
 
-const TABS = ['memory', 'inbox', 'distill', 'graphify', 'connect', 'health', 'settings'];
+const TABS = ['dashboard', 'memory', 'inbox', 'distill', 'graphify', 'connect', 'health'];
 
 export default function App() {
   const [session, setSession] = useState(null);
-  const [tab, setTab] = useState('memory');
+  const [tab, setTab] = useState('dashboard');
   const [lang, setLang] = useState(localStorage.getItem('reclastmem.lang') ?? 'en');
   const [theme, setTheme] = useState(localStorage.getItem('reclastmem.theme') ?? 'dark');
   const [tree, setTree] = useState([]);
@@ -249,20 +250,27 @@ export default function App() {
         >
           <button
             type="button"
-            className="btn btn-ghost h-8 w-8 shrink-0 px-0 md:hidden"
+            className="icon-btn shrink-0 md:hidden"
             onClick={() => setSidebar((value) => !value)}
             aria-label={t('tree.filesToggle')}
           >
             <Icon name="menu" />
           </button>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1"
+            style={{ background: 'transparent' }}
+            onClick={() => setTab('dashboard')}
+            aria-label={t('nav.dashboard')}
+            title={t('nav.dashboard')}
+          >
             <img src="/logo.png" alt="" className="h-[22px] w-[22px] rounded" />
             <span className="hidden text-[13.5px] font-semibold tracking-tight sm:inline">
               {t('app.name')}
             </span>
             <span className="muted hidden text-[11px] xl:inline">v{session.version}</span>
-          </div>
+          </button>
 
           <span className="muted ml-1 hidden items-center gap-1.5 text-[11.5px] md:flex">
             <span
@@ -290,22 +298,26 @@ export default function App() {
             >
               {t('common.push')}
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost h-8 w-8 px-0"
-              style={{ color: 'var(--text)' }}
-              title={theme === 'dark' ? t('settings.light') : t('settings.dark')}
+            <IconButton
+              icon={theme === 'dark' ? 'sun' : 'moon'}
+              label={theme === 'dark' ? t('settings.light') : t('settings.dark')}
               onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark', { persist: true })}
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} strokeWidth={2} />
-            </button>
+            />
             <button
               type="button"
               className="btn btn-ghost h-8 px-2 text-[11px] font-semibold"
+              aria-label={t('settings.language')}
+              title={t('settings.language')}
               onClick={() => applyLanguage(lang === 'en' ? 'tr' : 'en', { persist: true })}
             >
               {lang === 'en' ? 'TR' : 'EN'}
             </button>
+            <IconButton
+              icon="gear"
+              label={t('nav.settings')}
+              onClick={() => setTab('settings')}
+              className={tab === 'settings' ? 'active' : ''}
+            />
           </div>
         </div>
 
@@ -326,7 +338,7 @@ export default function App() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <button type="submit" className="btn h-8 w-8 shrink-0 px-0" aria-label={t('common.search')}>
+            <button type="submit" className="icon-btn shrink-0" aria-label={t('common.search')}>
               <Icon name="search" size={14} />
             </button>
           </form>
@@ -338,7 +350,7 @@ export default function App() {
                   <span>
                     {results.count} {t('common.results')}
                   </span>
-                  <button type="button" className="btn btn-ghost ml-auto h-6 px-2 text-[11px]" onClick={() => setResults(null)}>
+                  <button type="button" className="btn btn-ghost ml-auto h-6 text-[11px]" onClick={() => setResults(null)}>
                     {t('common.close')}
                   </button>
                 </div>
@@ -373,6 +385,17 @@ export default function App() {
           {tab !== 'memory' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
+                {tab === 'dashboard' && (
+                  <Dashboard
+                    t={t}
+                    notify={notify}
+                    session={session}
+                    online={online}
+                    git={git}
+                    onNavigate={setTab}
+                    onOpenFolder={() => api.openFolder('memory')}
+                  />
+                )}
                 {tab === 'inbox' && <Inbox t={t} notify={notify} onOpen={openFile} />}
                 {tab === 'distill' && <Distill t={t} notify={notify} onApplied={refreshGit} />}
                 {tab === 'graphify' && <Graphify t={t} notify={notify} />}

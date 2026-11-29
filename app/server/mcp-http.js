@@ -1,6 +1,20 @@
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer } from './mcp.js';
 
+function describe(body) {
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+  if (body.method === 'initialize') {
+    const info = body.params?.clientInfo ?? {};
+    return { name: info.name ?? 'unknown', version: info.version };
+  }
+  if (body.method === 'tools/call') {
+    return { tool: body.params?.name };
+  }
+  return null;
+}
+
 /**
  * Mounts the MCP endpoint at POST /mcp using the Streamable HTTP transport.
  *
@@ -8,13 +22,19 @@ import { createMcpServer } from './mcp.js';
  * concurrent agents independent and needs no session store. GET and DELETE are
  * rejected because stateless mode has no session stream to resume.
  */
-export function registerMcpRoute(app, { service, version, logger }) {
+export function registerMcpRoute(app, { service, version, logger, clients }) {
   app.post('/mcp', async (request, reply) => {
     const server = createMcpServer({ service, version });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
+
+    const activity = describe(request.body);
+    if (activity && clients) {
+      // Recording must never block the protocol call.
+      clients.record(activity).catch((error) => logger?.warn(`client registry: ${error.message}`));
+    }
 
     reply.hijack();
 

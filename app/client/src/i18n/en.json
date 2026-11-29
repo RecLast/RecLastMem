@@ -5,6 +5,7 @@
     "serviceOffline": "Service stopped"
   },
   "nav": {
+    "dashboard": "Dashboard",
     "memory": "Memory",
     "inbox": "Inbox",
     "distill": "Distill",
@@ -39,6 +40,32 @@
     "edit": "Edit",
     "lines": "lines",
     "upToDate": "up-to-date"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "State of your memory at a glance.",
+    "service": "Service",
+    "uptime": "uptime",
+    "files": "Files",
+    "projects": "Active projects",
+    "departments": "Departments",
+    "pending": "Pending notes",
+    "batches": "Open batches",
+    "changes": "Unbacked changes",
+    "quick": "Quick actions",
+    "openMemory": "Open memory folder",
+    "openObsidian": "Open in Obsidian",
+    "openRepo": "Open GitHub backup",
+    "openConnect": "Connect an agent",
+    "openDistill": "Distill now",
+    "openSettings": "Settings",
+    "activity": "Recent activity",
+    "noActivity": "No activity recorded yet.",
+    "clients": "Connected agents",
+    "noClients": "No agent has connected yet.",
+    "lastSeen": "last seen",
+    "codeMap": "Code maps",
+    "noCodeMap": "No project has a code path yet. Add one in Settings, Projects."
   },
   "tree": {
     "noFiles": "No files yet.",
@@ -78,7 +105,7 @@
     "update": "Update graph",
     "restore": "Restore graph",
     "missing": "Graphify is not installed. Code maps stay disabled.",
-    "projectsEmpty": "No projects registered. Add one in Settings → Projects."
+    "projectsEmpty": "No projects registered. Add one in Settings, Projects."
   },
   "health": {
     "title": "Health",
@@ -126,6 +153,8 @@
     "dark": "Dark",
     "light": "Light",
     "startOnLogin": "Start with Windows",
+    "obsidian": "Show the Obsidian button on the dashboard",
+    "obsidianHint": "RecLastMem does not use an Obsidian plugin. This only adds a shortcut to open the memory folder as a vault.",
     "autoApply": "Automatic apply",
     "conflictsOnly": "Only conflicts ask",
     "askAll": "Ask for every change",
@@ -181,7 +210,6 @@
     "archivedBadge": "Archived",
     "archive": "Archive",
     "restore": "Restore",
-    "archived": "Archived",
     "paused": "Paused",
     "projectsUsing": "projects using this",
     "id": "ID",

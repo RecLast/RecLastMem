@@ -215,7 +215,16 @@ export default function Settings({
             />
             {t('settings.startOnLogin')}
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={draft.obsidian?.enabled === true}
+              onChange={(event) => patch('obsidian', { enabled: event.target.checked })}
+            />
+            {t('settings.obsidian')}
+          </label>
         </div>
+        <p className="field-hint mt-2">{t('settings.obsidianHint')}</p>
       </Section>
 
       <Section title={t('settings.memoryLocation')} description={t('settings.memoryLocationHint')}>

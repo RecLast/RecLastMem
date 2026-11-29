@@ -23,6 +23,7 @@ const nodeGlobals = {
   clearInterval: 'readonly',
   structuredClone: 'readonly',
   performance: 'readonly',
+  setImmediate: 'readonly',
 };
 
 export default [

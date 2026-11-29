@@ -4,6 +4,7 @@ import path from 'node:path';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { TOKEN_SECRET_NAME, tokensMatch } from './api-token.js';
+import { createClientRegistry } from './clients.js';
 import { createCredentialStore } from './credentials.js';
 import { resolveDirs } from './config.js';
 import { parseJson } from './json.js';
@@ -61,6 +62,7 @@ export function createApp({
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   const memory = createMemoryService({ memoryRoot, logger });
+  const clients = createClientRegistry({ file: path.join(dirs.configDir, 'state', 'clients.json') });
 
   let credentialStore = credentials;
   if (!credentialStore) {
@@ -82,6 +84,7 @@ export function createApp({
     scheduler: scheduler ?? null,
     restart: restart ?? null,
     apiToken: apiToken ?? '',
+    clients,
     async persistToken(token) {
       await credentialStore.set(TOKEN_SECRET_NAME, token);
     },
@@ -120,7 +123,7 @@ export function createApp({
     }
   });
 
-  registerMcpRoute(app, { service: memory, version, logger });
+  registerMcpRoute(app, { service: memory, version, logger, clients });
   registerApiRoutes(app, { memoryRoot, dirs, state, logger, version, repoRoot });
 
   app.get('/api/health', async () => {

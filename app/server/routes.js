@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite, readIfExists } from './atomic.js';
+import { parseJson } from './json.js';
 import { TOKEN_SECRET_NAME, generateToken } from './api-token.js';
 import { updateGeneralSettings, validateGeneral } from './general-settings.js';
 import { DepartmentError, createDepartmentsService } from './departments.js';
@@ -639,10 +640,35 @@ export function registerApiRoutes(app, ctx) {
   app.post(
     '/api/system/open',
     guard(async (request) => {
+      if (request.body?.target === 'obsidian') {
+        if (!fs.existsSync(path.join(memoryRoot, '.obsidian'))) {
+          return { error: 'not-a-vault', message: '.obsidian folder is missing in the memory folder' };
+        }
+        // Obsidian URI scheme, documented at help.obsidian.md/Using+obsidian+URI.
+        const uri = `obsidian://open?path=${encodeURIComponent(memoryRoot)}`;
+        execFile('cmd', ['/c', 'start', '', uri], { windowsHide: true }, () => {});
+        return { opened: uri };
+      }
+
       const target = request.body?.target === 'config' ? dirs.configDir : memoryRoot;
       execFile('explorer.exe', [target], { windowsHide: true }, () => {});
       return { opened: target };
     }),
+  );
+
+  app.get(
+    '/api/clients',
+    guard(async () => ({
+      clients: typeof state.clients?.list === 'function' ? await state.clients.list() : [],
+    })),
+  );
+
+  app.get(
+    '/api/obsidian',
+    guard(async () => ({
+      enabled: state.settings?.obsidian?.enabled === true,
+      installed: fs.existsSync(path.join(memoryRoot, '.obsidian')),
+    })),
   );
 
   app.get(
@@ -752,9 +778,23 @@ export function registerApiRoutes(app, ctx) {
   // reads without CORS headers, which this server never sends.
   app.get('/api/session', async () => {
     const { apiToken: _legacy, ...safe } = state.config;
+
+    let manifest = null;
+    try {
+      const parsed = parseJson(
+        fs.readFileSync(path.join(memoryRoot, 'manifest.json'), 'utf8'),
+        'manifest.json',
+      );
+      manifest = { generatedAt: parsed.generatedAt, counts: parsed.counts, projects: parsed.projects };
+    } catch {
+      manifest = null;
+    }
+
     return {
       version,
       memoryRoot,
+      uptimeSeconds: Math.round(process.uptime()),
+      manifest,
       firstRun: !fs.existsSync(path.join(dirs.configDir, '.initialized')),
       config: safe,
       settings: state.settings,

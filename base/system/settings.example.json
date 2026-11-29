@@ -30,6 +30,9 @@
     }
   },
   "projects": [],
+  "obsidian": {
+    "enabled": false
+  },
   "graphify": {
     "enabled": false,
     "snapshotMaxMb": 50

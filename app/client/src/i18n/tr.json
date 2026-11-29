@@ -5,6 +5,7 @@
     "serviceOffline": "Servis kapalı"
   },
   "nav": {
+    "dashboard": "Panel",
     "memory": "Hafıza",
     "inbox": "Günlük",
     "distill": "Damıtma",
@@ -39,6 +40,32 @@
     "edit": "Düzenle",
     "lines": "satır",
     "upToDate": "güncel"
+  },
+  "dashboard": {
+    "title": "Panel",
+    "subtitle": "Hafızanın durumu tek bakışta.",
+    "service": "Servis",
+    "uptime": "çalışma süresi",
+    "files": "Dosya",
+    "projects": "Aktif proje",
+    "departments": "Departman",
+    "pending": "Bekleyen not",
+    "batches": "Açık batch",
+    "changes": "Yedeklenmemiş değişiklik",
+    "quick": "Hızlı işlemler",
+    "openMemory": "Hafıza klasörünü aç",
+    "openObsidian": "Obsidian'da aç",
+    "openRepo": "GitHub yedeğini aç",
+    "openConnect": "Ajan bağla",
+    "openDistill": "Şimdi damıt",
+    "openSettings": "Ayarlar",
+    "activity": "Son etkinlik",
+    "noActivity": "Henüz etkinlik yok.",
+    "clients": "Bağlı ajanlar",
+    "noClients": "Henüz ajan bağlanmadı.",
+    "lastSeen": "son görülme",
+    "codeMap": "Kod haritaları",
+    "noCodeMap": "Henüz kod yolu olan proje yok. Ayarlar, Projeler bölümünden ekle."
   },
   "tree": {
     "noFiles": "Henüz dosya yok.",
@@ -78,7 +105,7 @@
     "update": "Grafı güncelle",
     "restore": "Grafı geri yükle",
     "missing": "Graphify kurulu değil. Kod haritası kapalı kalır.",
-    "projectsEmpty": "Kayıtlı proje yok. Ayarlar → Projeler bölümünden ekle."
+    "projectsEmpty": "Kayıtlı proje yok. Ayarlar, Projeler bölümünden ekle."
   },
   "health": {
     "title": "Sağlık",
@@ -126,6 +153,8 @@
     "dark": "Koyu",
     "light": "Açık",
     "startOnLogin": "Windows ile başlat",
+    "obsidian": "Panelde Obsidian düğmesini göster",
+    "obsidianHint": "RecLastMem Obsidian eklentisi kullanmaz. Bu yalnızca hafıza klasörünü vault olarak açan bir kısayol ekler.",
     "autoApply": "Otomatik uygulama",
     "conflictsOnly": "Sadece çakışmalar sorulsun",
     "askAll": "Her değişiklik sorulsun",

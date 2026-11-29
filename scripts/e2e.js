@@ -61,10 +61,12 @@ async function waitForHealth(timeoutMs = 20000) {
 }
 
 async function json(url, options = {}) {
-  const response = await fetch(`${base}${url}`, {
-    ...options,
-    headers: { 'x-reclastmem-token': token, ...(options.headers ?? {}) },
-  });
+  const headers = { 'x-reclastmem-token': token, ...(options.headers ?? {}) };
+  if (options.body !== undefined) {
+    headers['content-type'] = 'application/json';
+  }
+
+  const response = await fetch(`${base}${url}`, { ...options, headers });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(`${url} -> ${response.status} ${JSON.stringify(body)}`);
@@ -232,6 +234,103 @@ try {
 
   const page = await fetch(`${base}/`);
   check('dashboard is served', page.ok && (await page.text()).includes('id="root"'));
+
+  // --- Acceptance walkthrough: department, project, agent note, distillation ---
+  const department = await json('/api/departments', {
+    method: 'POST',
+    body: JSON.stringify({ id: 'video', name: 'Video', description: 'Video work' }),
+  });
+  check('a department can be created from the UI API', department.created === 'video');
+
+  const project = await json('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({
+      slug: 'acceptance',
+      name: 'Acceptance',
+      goal: 'Walkthrough',
+      departments: ['video'],
+    }),
+  });
+  check('a project can be created with a department link', project.created === 'acceptance');
+  check(
+    'project index records the department',
+    fs.readFileSync(path.join(memoryRoot, 'projects', 'acceptance', 'index.md'), 'utf8').includes('departments: [video]'),
+  );
+
+  const mcp = async (body) => {
+    const response = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2025-11-25',
+      },
+      body: JSON.stringify(body),
+    });
+    return response.json();
+  };
+
+  const init = await mcp({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'cursor', version: '1.0' },
+    },
+  });
+  check('an agent can initialize over MCP with the token', Boolean(init.result?.serverInfo));
+
+  const logged = await mcp({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: {
+      name: 'memory_log',
+      arguments: { agent: 'cursor', project: 'acceptance', text: 'Acceptance note from an agent.' },
+    },
+  });
+  check('an agent can log a note over MCP', logged.result?.isError !== true);
+
+  const started2 = await json('/api/distill/start', { method: 'POST', body: '{}' });
+  const acceptBatch = started2.batches[0]?.batch;
+  check('the agent note becomes a distillation batch', Boolean(acceptBatch));
+
+  fs.writeFileSync(
+    path.join(memoryRoot, 'proposals', `${acceptBatch}.json`),
+    JSON.stringify({
+      batch: acceptBatch,
+      status: 'pending',
+      changes: [
+        {
+          action: 'append',
+          target: 'projects/acceptance/decisions.md',
+          anchor: '## Example decision title',
+          content: '- Acceptance note approved.',
+          sources: [`inbox/processing/${acceptBatch}.md`],
+        },
+      ],
+    }),
+    'utf8',
+  );
+
+  const accepted = await json(`/api/distill/${acceptBatch}/apply`, {
+    method: 'POST',
+    body: JSON.stringify({ decisions: {} }),
+  });
+  check('the proposal applies and the batch closes', accepted.complete === true);
+  check(
+    'the decision lands in the project file',
+    fs.readFileSync(path.join(memoryRoot, 'projects', 'acceptance', 'decisions.md'), 'utf8').includes('Acceptance note approved.'),
+  );
+
+  const clients = await json('/api/clients');
+  check('the agent is recorded on the dashboard', clients.clients?.some((entry) => entry.name === 'cursor'));
+
+  const selfTest = await json('/api/mcp/test', { method: 'POST', body: '{}' });
+  check('the built-in connection test passes', selfTest.ok === true && selfTest.tools?.length === 9);
 } catch (error) {
   failures += 1;
   console.log(`FAIL  unexpected error: ${error.message}`);

@@ -43,9 +43,24 @@ A project rule becomes a department rule only when:
 Promotion is a distillation decision, not an automatic one.
 
 ## 7. Size limits
-Any canonical file above 200 lines triggers a split suggestion.
+There is no hard line limit for memory files. Any canonical file above 300 lines
+triggers a split suggestion; the user decides whether to split.
 Daily notes are temporary and may grow; they are removed after distillation.
 
 ## 8. Language
 Rules and structure are written in English. Content may be written in the
 user's language. Do not translate existing content unless asked.
+
+## 9. Imported memory
+A folder staged under `_import/` may be written once to a target that does not
+exist yet, with `source: import` and `importedAt` in its frontmatter. If the
+target exists, or the content looks similar to an existing file, the change is
+a proposal and waits for user approval. Imported data (CSV, JSON, JSONL) stays
+under `data/` and is changed only through the data approval flow.
+
+## 10. Working list
+Board cards, calendar entries, routines and quick notes are not canonical
+memory. Agents may create, update and complete them during a conversation when
+the user asks. Missing date, repetition or project is clarified with one short
+question. Facts worth keeping are still written to the daily inbox and become
+permanent only through distillation.

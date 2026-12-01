@@ -5,6 +5,7 @@ import { atomicWrite } from './atomic.js';
 import { parseFrontmatter } from './manifest.js';
 import { setFrontmatterFields } from './markdown.js';
 import { resolveInside } from './paths.js';
+import { normaliseColor } from './palette.js';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
 const RESERVED = new Set(['_template', '_archived', '_trash']);
@@ -69,6 +70,37 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
     await fsp.rm(path.join(target, 'graphify', 'meta.json'), { force: true });
   }
 
+  /**
+   * card.md is the small, cheap summary an agent reads before opening the rest
+   * of a project (plan 1.9). It is generated, never hand edited.
+   */
+  async function writeCard({ slug, name, goal, departments, repo, requirements }) {
+    const date = localDate(now());
+    const list = toList(departments);
+    const needs = toList(requirements);
+    const body = `---
+type: card
+scope: project
+owner: ${slug}
+status: active
+updated: ${date}
+depends_on: []
+tags: []
+---
+
+# ${String(name ?? slug).trim() || slug}
+
+- Goal: ${String(goal ?? '').trim() || 'not set yet'}
+- Departments: ${list.length > 0 ? list.join(', ') : 'not set yet'}
+- Repository: ${String(repo ?? '').trim() || 'not set yet'}
+- Requirements: ${needs.length > 0 ? needs.join(', ') : 'not set yet'}
+- Open work and decisions: see \`tasks.md\` and \`decisions.md\`; open them only when needed.
+
+Read this card first. The code path lives on the local machine, never here.
+`;
+    await atomicWrite(path.join(root, slug, 'card.md'), body);
+  }
+
   function summarize(slug, baseDir, codePaths) {
     const index = readIndex(baseDir, slug);
     if (!index) {
@@ -80,6 +112,9 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
       goal: index.data.goal || '',
       status: index.data.status || 'active',
       departments: toList(index.data.departments),
+      color: normaliseColor(index.data.color),
+      repo: String(index.data.repo ?? ''),
+      requirements: toList(index.data.requirements),
       codePath: codePaths?.[slug] ?? null,
       updated: index.data.updated || null,
       archivedFrom: index.data.archivedFrom || '',
@@ -98,15 +133,14 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
   }
 
   return {
-    async list({ codePaths = {} } = {}) {
-      const active = slugs(root).map((slug) => summarize(slug, root, codePaths)).filter(Boolean);
+    async list({ codePaths = {} } = {}) {      const active = slugs(root).map((slug) => summarize(slug, root, codePaths)).filter(Boolean);
       const archived = slugs(archiveRoot)
         .map((slug) => summarize(slug, archiveRoot, codePaths))
         .filter(Boolean);
       return { active, archived };
     },
 
-    async create({ slug, name, goal, departments = [] }, { codePaths } = {}) {
+    async create({ slug, name, goal, departments = [], color, repo, requirements }, { codePaths } = {}) {
       validateSlug(slug);
       if (!name || String(name).trim().length === 0) {
         throw new ProjectError('invalid-input', 'name is required');
@@ -130,11 +164,15 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
         goal: String(goal ?? '').trim(),
         status: 'active',
         departments: toList(departments),
+        color: normaliseColor(color),
+        repo: String(repo ?? '').trim(),
+        requirements: toList(requirements),
         archivedFrom: '',
         created: date,
         updated: date,
       });
       await atomicWrite(indexFile, updated);
+      await writeCard({ slug, name, goal, departments, repo, requirements });
 
       return {
         created: slug,
@@ -143,7 +181,7 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
       };
     },
 
-    async update(slug, { name, goal, status, departments }) {
+    async update(slug, { name, goal, status, departments, color, repo, requirements }) {
       const index = readIndex(root, slug);
       if (!index) {
         throw new ProjectError('not-found', `project "${slug}" not found`);
@@ -157,8 +195,19 @@ export function createProjectsService({ memoryRoot, templateDir, now = () => new
       if (goal !== undefined) updates.goal = String(goal).trim();
       if (status !== undefined) updates.status = status;
       if (departments !== undefined) updates.departments = toList(departments);
+      if (color !== undefined) updates.color = normaliseColor(color);
+      if (repo !== undefined) updates.repo = String(repo).trim();
+      if (requirements !== undefined) updates.requirements = toList(requirements);
 
       await atomicWrite(index.file, setFrontmatterFields(index.text, updates));
+      await writeCard({
+        slug,
+        name: updates.name ?? index.data.name ?? slug,
+        goal: updates.goal ?? index.data.goal ?? '',
+        departments: updates.departments ?? index.data.departments ?? [],
+        repo: updates.repo ?? index.data.repo ?? '',
+        requirements: updates.requirements ?? index.data.requirements ?? [],
+      });
       return { updated: slug };
     },
 

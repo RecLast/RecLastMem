@@ -134,6 +134,11 @@ body {
   cursor: not-allowed;
 }
 
+/* Icon-only buttons: the base padding must not squeeze the glyph. */
+.btn.p-0 {
+  padding: 0;
+}
+
 /* Icon-only button: no horizontal padding, so the glyph never gets squeezed. */
 .icon-btn {
   display: inline-flex;
@@ -159,6 +164,46 @@ body {
 .icon-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel-2);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.switch.on .switch-knob {
+  transform: translateX(16px);
 }
 
 .btn-primary {
@@ -375,6 +420,50 @@ body {
   color: var(--accent);
   font-size: 11px;
   font-weight: 500;
+}
+
+/* Shared tick: a rounded, filled checkbox used everywhere a task completes. */
+.tick {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.tick::before {
+  content: '';
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translateY(-1px);
+  opacity: 0;
+}
+
+.tick:checked {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.tick:checked::before {
+  opacity: 1;
+}
+
+.tick:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ---------- markdown ---------- */

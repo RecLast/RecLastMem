@@ -3,24 +3,73 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Windows tray icon via PowerShell WinForms NotifyIcon.
+ * Starts the Windows tray icon.
  *
- * Chosen over a native Node tray package because it keeps working in the
- * packaged .exe (no compiled helper binaries to bundle) and PowerShell is
- * present on every supported Windows version. If it cannot start, the service
- * keeps running and the dashboard is reachable from the shortcut.
+ * The packaged app ships RecLastMem.Tray.exe, a branded WinForms executable:
+ * Windows shows "RecLastMem" on notifications and the menu follows the
+ * dashboard language through GET /api/tray/strings. When the helper is missing
+ * (development checkout) the PowerShell tray.ps1 remains as a fallback.
  */
-export function createTray({ port, memoryRoot, iconPath, logger, scriptPath }) {
-  const script =
-    scriptPath ?? path.join(import.meta.dirname, 'tray.ps1');
+export function createTray({
+  port,
+  memoryRoot,
+  servicePid = process.pid,
+  token = '',
+  iconPath,
+  logger,
+  trayExePath,
+  scriptPath,
+  spawnImpl = spawn,
+  platform = process.platform,
+}) {
+  if (platform !== 'win32') {
+    return null;
+  }
 
-  if (process.platform !== 'win32' || !fs.existsSync(script)) {
-    logger?.warn('tray: PowerShell script not found, continuing without a tray icon');
+  const exe =
+    trayExePath ?? path.join(path.dirname(process.execPath), 'RecLastMem.Tray.exe');
+  if (fs.existsSync(exe)) {
+    try {
+      const child = spawnImpl(
+        exe,
+        [
+          '--port',
+          String(port),
+          '--service-pid',
+          String(servicePid),
+          '--memory-root',
+          memoryRoot ?? '',
+          '--token',
+          token,
+        ],
+        { windowsHide: true, stdio: 'ignore', detached: false },
+      );
+      child.on('error', (error) => logger?.warn(`tray: ${error.message}`));
+      logger?.info('tray: started (RecLastMem.Tray.exe)');
+
+      return {
+        mode: 'exe',
+        async close() {
+          try {
+            child.kill();
+          } catch {
+            // Already gone.
+          }
+        },
+      };
+    } catch (error) {
+      logger?.warn(`tray: cannot start RecLastMem.Tray.exe (${error.message})`);
+    }
+  }
+
+  const script = scriptPath ?? path.join(import.meta.dirname, 'tray.ps1');
+  if (!fs.existsSync(script)) {
+    logger?.warn('tray: no tray helper found, continuing without a tray icon');
     return null;
   }
 
   try {
-    const child = spawn(
+    const child = spawnImpl(
       'powershell.exe',
       [
         '-NoProfile',
@@ -34,7 +83,7 @@ export function createTray({ port, memoryRoot, iconPath, logger, scriptPath }) {
         '-Port',
         String(port),
         '-ServicePid',
-        String(process.pid),
+        String(servicePid),
         '-MemoryRoot',
         memoryRoot ?? '',
         '-IconPath',
@@ -44,9 +93,10 @@ export function createTray({ port, memoryRoot, iconPath, logger, scriptPath }) {
     );
 
     child.on('error', (error) => logger?.warn(`tray: ${error.message}`));
-    logger?.info('tray: started');
+    logger?.warn('tray: RecLastMem.Tray.exe not found; using the PowerShell fallback');
 
     return {
+      mode: 'powershell',
       async close() {
         try {
           child.kill();

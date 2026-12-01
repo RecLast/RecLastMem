@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { MapError, createMapService } from '../map.js';
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reclastmem-map-'));
+  fs.mkdirSync(path.join(root, 'system'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'departments', 'software'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'projects', 'demo'), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(root, 'system', 'rules.md'),
+    '---\ntype: rules\nscope: global\nowner: system\n---\n\n# Rules\n\nSee [[departments/software/_base]].\n',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(root, 'departments', 'software', '_base.md'),
+    '---\ntype: rules\nscope: department\nowner: software\ndepends_on: ["[[system/rules]]"]\n---\n\n# Software\n\nRead [[rules|the rules]] first.\n',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(root, 'projects', 'demo', 'index.md'),
+    '---\ntype: index\nscope: project\nowner: demo\nname: Demo\n---\n\n# Demo\n',
+    'utf8',
+  );
+
+  return {
+    root,
+    service: createMapService({ memoryRoot: root }),
+    close() {
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test('memory map lists canonical files as nodes', async () => {
+  const ctx = setup();
+  try {
+    const map = await ctx.service.memoryMap();
+    const ids = map.nodes.map((node) => node.id).sort();
+    assert.deepEqual(ids, [
+      'departments/software/_base',
+      'projects/demo/index',
+      'system/rules',
+    ]);
+    const demo = map.nodes.find((node) => node.id === 'projects/demo/index');
+    assert.equal(demo.label, 'Demo');
+    assert.equal(demo.scope, 'project');
+  } finally {
+    ctx.close();
+  }
+});
+
+test('memory map resolves wikilinks and depends_on into edges', async () => {
+  const ctx = setup();
+  try {
+    const map = await ctx.service.memoryMap();
+    const pairs = map.edges.map((edge) => `${edge.from}->${edge.to}`).sort();
+    assert.ok(pairs.includes('system/rules->departments/software/_base'));
+    assert.ok(pairs.includes('departments/software/_base->system/rules'));
+  } finally {
+    ctx.close();
+  }
+});
+
+test('memory map skips archived and template folders', async () => {
+  const ctx = setup();
+  try {
+    fs.mkdirSync(path.join(root(ctx), 'projects', '_archived', 'old'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root(ctx), 'projects', '_archived', 'old', 'index.md'),
+      '# Old\n',
+      'utf8',
+    );
+    const map = await ctx.service.memoryMap();
+    assert.ok(map.nodes.every((node) => !node.id.includes('_archived')));
+  } finally {
+    ctx.close();
+  }
+});
+
+function root(ctx) {
+  return ctx.root;
+}
+
+test('code map refuses a missing snapshot or a bad slug', async () => {
+  const ctx = setup();
+  try {
+    await assert.rejects(
+      () => ctx.service.codeMap({ slug: 'demo' }),
+      (error) => error instanceof MapError && error.code === 'no-snapshot',
+    );
+    await assert.rejects(
+      () => ctx.service.codeMap({ slug: '../etc' }),
+      (error) => error instanceof MapError && error.code === 'invalid-project',
+    );
+  } finally {
+    ctx.close();
+  }
+});

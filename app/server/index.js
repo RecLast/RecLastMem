@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
@@ -8,7 +8,7 @@ import { createCredentialStore } from './credentials.js';
 import { ensureGeneralSettings } from './general-settings.js';
 import { loadMachineConfig, loadMemorySettings, resolveDirs, saveMachineConfig } from './config.js';
 import { createGit } from './git.js';
-import { createDistillEngine } from './distill.js';
+import { detectAgents, orderAgents, runWithAgents } from './agents.js';
 import { createGraphify } from './graphify.js';
 import { acquireInstanceLock, assertPortAvailable } from './lock.js';
 import { createLogger } from './logger.js';
@@ -50,14 +50,8 @@ function fail(message, code = 1) {
   process.exit(code);
 }
 
-function openDashboard(port) {
-  const url = `http://127.0.0.1:${port}`;
-  execFile('cmd', ['/c', 'start', '', url], { windowsHide: true }, () => {});
-}
-
 async function main() {
   const dirs = resolveDirs();
-  const logger = createLogger({ directory: dirs.logsDir });
 
   let config;
   try {
@@ -65,6 +59,8 @@ async function main() {
   } catch (error) {
     fail(error.message);
   }
+
+  const logger = createLogger({ directory: dirs.logsDir, level: config.logLevel ?? 'info' });
 
   let memory;
   try {
@@ -118,7 +114,7 @@ async function main() {
 
   let lock;
   try {
-    lock = acquireInstanceLock(dirs.lockFile);
+    lock = acquireInstanceLock(dirs.lockFile, { verifyOwner: true });
   } catch (error) {
     fail(`${error.message}. Close the other instance or delete ${dirs.lockFile}`, 3);
   }
@@ -144,11 +140,57 @@ async function main() {
     git,
     graphify,
     logger,
+    runAgent: async () => {
+      const current = loadMemorySettings(config.memoryRoot);
+      const detected = await detectAgents();
+      const signedIn = config.agents?.signedIn ?? {};
+      const order = current.agents?.order ?? [];
+      const defaultKey = current.agents?.default ?? null;
+      const candidates = orderAgents({ detected, signedIn, order, defaultKey });
+      if (candidates.length === 0) {
+        throw new Error('no installed and signed-in agent');
+      }
+      const prompt =
+        'Distill the pending RecLastMem batches. Call memory_inbox_pending, read each batch with ' +
+        'memory_read_batch, follow system/distill-protocol.md, then save proposals with memory_propose. ' +
+        'Every change must cite the inbox line it came from in sources. Never write to system/, ' +
+        'departments/ or projects/ directly.';
+      return runWithAgents({ prompt, candidates, timeoutMs: 10 * 60_000 });
+    },
   });
+  let appRef = null;
+  async function eligibleAgents() {
+    const current = loadMemorySettings(config.memoryRoot);
+    const detected = await detectAgents();
+    return orderAgents({
+      detected,
+      signedIn: config.agents?.signedIn ?? {},
+      order: current.agents?.order ?? [],
+      defaultKey: current.agents?.default ?? null,
+    });
+  }
   const scheduler = createScheduler({
     settings,
     stateFile: path.join(dirs.configDir, 'scheduler.json'),
-    handlers: { daily: tasks.daily, weekly: tasks.weekly },
+    handlers: {
+      daily: async () => {
+        if ((await eligibleAgents()).length === 0) {
+          return { skipped: 'no-agent' };
+        }
+        return tasks.daily();
+      },
+      weekly: async () => {
+        if ((await eligibleAgents()).length === 0) {
+          return { skipped: 'no-agent' };
+        }
+        const remote = await git.remoteStatus();
+        if (!remote.connected) {
+          return { skipped: 'no-github' };
+        }
+        return tasks.weekly();
+      },
+      minute: () => appRef?.notifications?.check(),
+    },
     logger,
   });
 
@@ -188,6 +230,8 @@ async function main() {
     credentials,
     apiToken,
   });
+  // The scheduler's minute handler resolves the app lazily.
+  appRef = app;
 
   let tray = null;
 
@@ -229,29 +273,19 @@ async function main() {
       tray = await createTray({
         port: config.port,
         memoryRoot: config.memoryRoot,
+        servicePid: process.pid,
+        token: apiToken,
         iconPath: path.join(repoRoot, 'app', 'server', 'assets', 'tray.ico'),
         scriptPath: path.join(repoRoot, 'app', 'server', 'tray.ps1'),
+        trayExePath: path.join(path.dirname(process.execPath), 'RecLastMem.Tray.exe'),
         logger,
-        actions: {
-          openDashboard: () => openDashboard(config.port),
-          distill: async () => {
-            const engine = createDistillEngine({
-              memoryRoot: config.memoryRoot,
-              settings,
-              logger,
-            });
-            const result = await engine.start();
-            logger.info(`tray: distillation started (${result.batches.length} batches)`);
-          },
-          push: async () => {
-            await git.push();
-          },
-          quit: () => shutdown('tray'),
-        },
       });
     }
 
     logger.info(`listening on http://${config.host}:${config.port}`);
+    logger.info(
+      `startup: memory=${config.memoryRoot} port=${config.port} logLevel=${config.logLevel ?? 'info'} tray=${config.tray !== false}`,
+    );
     if (memory.created) {
       logger.info(`first run: memory initialized at ${memory.root}`);
     }

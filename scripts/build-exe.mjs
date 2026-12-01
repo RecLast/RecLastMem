@@ -3,9 +3,9 @@
  * Builds the Windows single-executable distribution.
  *
  * Output: release/RecLastMem/
- *   RecLastMem.exe          Node SEA binary with the server bundled
- *   Start-RecLastMem.vbs    hidden launcher (no console window)
- *   Stop-RecLastMem.bat     stops the running instance and clears the lock
+ *   RecLastMem.exe          windowless launcher (C#)
+ *   RecLastMem.Service.exe  Node SEA binary with the server bundled
+ *   RecLastMem.Tray.exe     branded tray icon (C#)
  *   base/                   memory template
  *   app/client/dist/        dashboard build
  *   app/server/assets/      icons
@@ -22,8 +22,10 @@ import path from 'node:path';
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const buildDir = path.join(repoRoot, '.build');
 const releaseDir = path.join(repoRoot, 'release', 'RecLastMem');
-const exeName = 'RecLastMem.exe';
+const exeName = 'RecLastMem.Service.exe';
+const iconPath = path.join(repoRoot, 'app', 'server', 'assets', 'tray.ico');
 const sentinel = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 
 function step(message) {
   console.log(`\n> ${message}`);
@@ -83,6 +85,27 @@ step('Creating the executable');
 const exePath = path.join(releaseDir, exeName);
 fs.copyFileSync(process.execPath, exePath);
 
+// rcedit runs before postject: editing resources after the SEA blob is
+// injected can corrupt it.
+step('Embedding the icon and version information');
+try {
+  const { rcedit } = await import('rcedit');
+  await rcedit(exePath, {
+    icon: iconPath,
+    'version-string': {
+      CompanyName: 'UmitEski Studio',
+      FileDescription: 'RecLastMem Service',
+      ProductName: 'RecLastMem',
+      LegalCopyright: 'AGPL-3.0-only',
+    },
+    'file-version': pkg.version,
+    'product-version': pkg.version,
+  });
+} catch (error) {
+  console.error(`rcedit failed: ${error.message}`);
+  process.exit(1);
+}
+
 step('Injecting the blob with postject');
 execFileSync(
   process.execPath,
@@ -112,41 +135,22 @@ for (const file of ['config.example.json', 'package.json', 'README.md', 'LICENSE
   fs.copyFileSync(path.join(repoRoot, file), path.join(releaseDir, file));
 }
 
-step('Writing launchers');
-fs.writeFileSync(
-  path.join(releaseDir, 'Start-RecLastMem.vbs'),
+step('Building the desktop helpers');
+execFileSync(
+  'powershell.exe',
   [
-    "' Starts RecLastMem without a console window.",
-    'Set shell = CreateObject("WScript.Shell")',
-    'Set fso = CreateObject("Scripting.FileSystemObject")',
-    'folder = fso.GetParentFolderName(WScript.ScriptFullName)',
-    'shell.CurrentDirectory = folder',
-    'shell.Run """" & folder & "\\RecLastMem.exe""", 0, False',
-    '',
-  ].join('\r\n'),
-  'utf8',
-);
-
-fs.writeFileSync(
-  path.join(releaseDir, 'Stop-RecLastMem.bat'),
-  [
-    '@echo off',
-    'setlocal',
-    'set LOCK=%APPDATA%\\RecLastMem\\instance.lock',
-    'if not exist "%LOCK%" (',
-    '  echo RecLastMem is not running.',
-    '  exit /b 0',
-    ')',
-    'set /p PID=<"%LOCK%"',
-    'echo Stopping RecLastMem (pid %PID%)...',
-    'taskkill /PID %PID% /F >nul 2>nul',
-    'del /q "%LOCK%" >nul 2>nul',
-    'echo Stopped.',
-    '',
-  ].join('\r\n'),
-  'utf8',
+    '-NoProfile',
+    '-NonInteractive',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    path.join(repoRoot, 'scripts', 'build-desktop.ps1'),
+    '-ReleaseDir',
+    releaseDir,
+  ],
+  { cwd: repoRoot, stdio: 'inherit' },
 );
 
 const sizeMb = (fs.statSync(exePath).size / (1024 * 1024)).toFixed(1);
 step(`Done: release/RecLastMem (${exeName}, ${sizeMb} MB)`);
-console.log('Run Start-RecLastMem.vbs for a windowless start, or the .exe directly.');
+console.log('Run RecLastMem.exe for a windowless start. RecLastMem.Service.exe keeps the console for debugging.');

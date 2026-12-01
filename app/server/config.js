@@ -145,13 +145,24 @@ export function saveMachineConfig(dirs, config) {
 
 const SETTINGS_FALLBACK = {
   version: 1,
-  general: { language: 'en', theme: 'dark' },
+  general: { language: 'en', theme: 'dark', alerts: 'popup' },
   distill: { autoApply: 'conflicts-only', confirmConflicts: true, maxFileLines: 200 },
   llm: { backend: 'none', timeoutSeconds: 300 },
   routines: {},
   projects: [],
   graphify: { enabled: false, snapshotMaxMb: 50 },
   git: { autoPushWeekly: false, requirePrivateRemote: true },
+  dashboard: { slots: ['kanban'] },
+  notifications: {
+    enabled: true,
+    routines: true,
+    tasks: true,
+    overdue: true,
+    sound: true,
+    uiToast: true,
+    trayBalloon: true,
+    quietHours: { enabled: false, from: '23:00', to: '08:00' },
+  },
 };
 
 /** Reads system/settings.json from the memory root, with defaults for missing files. */
@@ -170,6 +181,14 @@ export function loadMemorySettings(memoryRoot) {
         distill: { ...SETTINGS_FALLBACK.distill, ...(parsed.distill ?? {}) },
         general: { ...SETTINGS_FALLBACK.general, ...(parsed.general ?? {}) },
         git: { ...SETTINGS_FALLBACK.git, ...(parsed.git ?? {}) },
+        notifications: {
+          ...SETTINGS_FALLBACK.notifications,
+          ...(parsed.notifications ?? {}),
+          quietHours: {
+            ...SETTINGS_FALLBACK.notifications.quietHours,
+            ...(parsed.notifications?.quietHours ?? {}),
+          },
+        },
       },
       file,
       exists: true,

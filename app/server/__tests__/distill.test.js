@@ -97,6 +97,58 @@ test('start numbers multiple days independently', async () => {
   }
 });
 
+test('safe-only apply keeps rewrites and unsourced changes for the user', async () => {
+  const { root, engine } = await setup();
+  try {
+    await engine.start();
+    const batch = '2026-11-27-001';
+    propose(root, batch, [
+      {
+        action: 'append',
+        target: 'projects/demo/decisions.md',
+        anchor: '## Auth',
+        content: '- Sessions expire after 7 days.',
+        reason: 'from inbox',
+        sources: ['inbox/2026-11-27.md#10:00'],
+        conflict: null,
+      },
+      {
+        action: 'replace_section',
+        target: 'projects/demo/decisions.md',
+        anchor: '## Auth',
+        content: '## Auth\n- Something else.',
+        reason: 'rewrite',
+        sources: ['inbox/2026-11-27.md#10:00'],
+        conflict: null,
+      },
+      {
+        action: 'append',
+        target: 'projects/demo/decisions.md',
+        anchor: '## Auth',
+        content: '- Unsourced claim.',
+        reason: 'no source',
+        sources: [],
+        conflict: null,
+      },
+    ]);
+
+    const result = await engine.apply({ batch, decisions: {}, safeOnly: true });
+    assert.equal(result.applied, 1);
+    assert.equal(result.complete, false);
+    assert.deepEqual(
+      result.pending.map((item) => item.reason).sort(),
+      ['missing-source', 'replace-needs-confirmation'],
+    );
+
+    const file = fs.readFileSync(path.join(root, 'projects', 'demo', 'decisions.md'), 'utf8');
+    assert.match(file, /Sessions expire after 7 days/);
+    assert.doesNotMatch(file, /Something else/);
+    assert.doesNotMatch(file, /Unsourced claim/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('apply appends a new fact, refreshes manifest and clears the batch', async () => {
   const { root, engine } = await setup();
   try {

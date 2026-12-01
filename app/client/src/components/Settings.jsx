@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, currentToken, updateToken } from '../api.js';
 import { DepartmentsSection, ProjectsSection } from './Manage.jsx';
-import { Field, Section } from './ui.jsx';
+import Transfer from './Transfer.jsx';
+import { Field, Section, Switch, confirmAction } from './ui.jsx';
+import GithubPanel from './GithubPanel.jsx';
+import AgentsPanel from './AgentsPanel.jsx';
 
-const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const BACKENDS = ['none', 'claude', 'codex', 'gemini', 'opencode'];
+// Display order only: stored values stay the same, so existing settings keep working.
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const TABS = ['general', 'memory', 'routines', 'agents', 'notifications', 'advanced'];
 
 export default function Settings({
   t,
@@ -15,6 +19,7 @@ export default function Settings({
   onSaved,
   onTheme,
   onLanguage,
+  initialTab = 'general',
 }) {
   const [draft, setDraft] = useState(settings);
   const [machine, setMachine] = useState(machineConfig);
@@ -26,6 +31,10 @@ export default function Settings({
   const [restartNeeded, setRestartNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tokenVisible, setTokenVisible] = useState(false);
+  const [tab, setTab] = useState(initialTab);
+  const [agentReady, setAgentReady] = useState(null);
+  const [githubReady, setGithubReady] = useState(null);
+  const [load, setLoad] = useState(null);
 
   useEffect(() => setDraft(settings), [settings]);
   useEffect(() => setMachine(machineConfig), [machineConfig]);
@@ -37,6 +46,72 @@ export default function Settings({
       .then((data) => setSecrets(data.names ?? []))
       .catch(() => setSecrets([]));
   }, []);
+
+  // Scheduled distillation needs at least one signed-in, installed agent.
+  useEffect(() => {
+    api
+      .agents()
+      .then((data) => setAgentReady((data.ordered ?? []).length > 0))
+      .catch(() => setAgentReady(false));
+  }, []);
+
+  useEffect(() => {
+    api
+      .memoryLoad()
+      .then(setLoad)
+      .catch(() => setLoad(null));
+  }, []);
+
+  useEffect(() => {
+    api
+      .githubStatus()
+      .then((data) => setGithubReady(data.connected === true))
+      .catch(() => setGithubReady(false));
+  }, []);
+
+  // Signing an agent in happens on another tab; recheck when Routines opens so
+  // the ticks unlock without a reload.
+  useEffect(() => {
+    if (tab !== 'routines') {
+      return;
+    }
+    api
+      .agents()
+      .then((data) => setAgentReady((data.ordered ?? []).length > 0))
+      .catch(() => setAgentReady(false));
+    api
+      .githubStatus()
+      .then((data) => setGithubReady(data.connected === true))
+      .catch(() => setGithubReady(false));
+  }, [tab]);
+
+  // Locked routines must also be stored as disabled, otherwise the Routines tab
+  // shows "Active" while Settings shows a locked, empty tick.
+  useEffect(() => {
+    if (!draft?.routines) {
+      return;
+    }
+    const dailyLocked = agentReady === false;
+    const weeklyLocked = agentReady === false || githubReady === false;
+    const dailyOn = draft.routines.daily?.enabled === true;
+    const weeklyOn = draft.routines.weekly?.enabled === true;
+    if (!(dailyLocked && dailyOn) && !(weeklyLocked && weeklyOn)) {
+      return;
+    }
+    const next = {
+      ...draft,
+      routines: {
+        ...draft.routines,
+        daily: { ...(draft.routines.daily ?? {}), enabled: dailyLocked ? false : dailyOn },
+        weekly: { ...(draft.routines.weekly ?? {}), enabled: weeklyLocked ? false : weeklyOn },
+      },
+    };
+    setDraft(next);
+    api
+      .saveSettings(next)
+      .then(() => onSaved?.(next))
+      .catch(() => {});
+  }, [agentReady, githubReady]);
 
   const patch = (section, value) =>
     setDraft((current) => ({ ...current, [section]: { ...(current[section] ?? {}), ...value } }));
@@ -102,7 +177,7 @@ export default function Settings({
   }
 
   async function rotate() {
-    if (!window.confirm(t('security.confirm'))) {
+    if (!(await confirmAction(t('security.confirm')))) {
       return;
     }
     setBusy(true);
@@ -147,6 +222,13 @@ export default function Settings({
   }
 
   const routines = draft.routines ?? {};
+  const notifications = draft.notifications ?? {};
+  const quiet = notifications.quietHours ?? {};
+
+  const patchNotifications = (value) =>
+    setDraft({ ...draft, notifications: { ...notifications, ...value } });
+  const patchQuiet = (value) =>
+    patchNotifications({ quietHours: { ...quiet, ...value } });
 
   return (
     <div className="card">
@@ -162,6 +244,26 @@ export default function Settings({
         </div>
       </div>
 
+      <div
+        className="flex gap-1 overflow-x-auto border-b px-3 py-2"
+        style={{ borderColor: 'var(--border)' }}
+        role="tablist"
+      >
+        {TABS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`btn h-7 shrink-0 text-[11.5px] ${tab === key ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setTab(key)}
+          >
+            {t(`settings.tabs.${key}`)}
+          </button>
+        ))}
+      </div>
+
+      <div hidden={tab !== 'general'}>
       <Section title={t('settings.general')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('settings.language')}>
@@ -184,6 +286,16 @@ export default function Settings({
               <option value="light">{t('settings.light')}</option>
             </select>
           </Field>
+          <Field label={t('settings.alerts')}>
+            <select
+              className="select"
+              value={draft.general?.alerts ?? 'popup'}
+              onChange={(event) => patch('general', { alerts: event.target.value })}
+            >
+              <option value="popup">{t('settings.alertsPopup')}</option>
+              <option value="toast">{t('settings.alertsToast')}</option>
+            </select>
+          </Field>
           <Field label={t('settings.autoApply')}>
             <select
               className="select"
@@ -192,19 +304,6 @@ export default function Settings({
             >
               <option value="conflicts-only">{t('settings.conflictsOnly')}</option>
               <option value="ask-all">{t('settings.askAll')}</option>
-            </select>
-          </Field>
-          <Field label={t('settings.llmBackend')}>
-            <select
-              className="select"
-              value={draft.llm?.backend ?? 'none'}
-              onChange={(event) => patch('llm', { backend: event.target.value })}
-            >
-              {BACKENDS.map((backend) => (
-                <option key={backend} value={backend}>
-                  {backend}
-                </option>
-              ))}
             </select>
           </Field>
           <label className="check">
@@ -226,7 +325,82 @@ export default function Settings({
         </div>
         <p className="field-hint mt-2">{t('settings.obsidianHint')}</p>
       </Section>
+      </div>
 
+      <div hidden={tab !== 'notifications'}>
+      <Section title={t('notifications.settingsTitle')} description={t('notifications.settingsHint')}>
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {['enabled', 'routines', 'tasks', 'overdue', 'sound', 'uiToast', 'trayBalloon'].map((key) => (
+              <div
+                key={key}
+                className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <span className="text-[12px]">{t(`notifications.${key}`)}</span>
+                <Switch
+                  checked={notifications[key] !== false}
+                  onChange={(value) => patchNotifications({ [key]: value })}
+                  label={t(`notifications.${key}`)}
+                />
+              </div>
+            ))}
+            {['h24', 'h12', 'm30'].map((key) => (
+              <div
+                key={key}
+                className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <span className="text-[12px]">{t(`notifications.reminder${key.slice(1)}`)}</span>
+                <Switch
+                  checked={notifications.reminderTypes?.[key] !== false}
+                  onChange={(value) =>
+                    patchNotifications({
+                      reminderTypes: {
+                        ...(notifications.reminderTypes ?? {}),
+                        [key]: value,
+                      },
+                    })
+                  }
+                  label={t(`notifications.reminder${key.slice(1)}`)}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px]">{t('notifications.quietHours')}</span>
+              <span className="ml-auto" />
+              <Switch
+                checked={quiet.enabled === true}
+                onChange={(value) => patchQuiet({ enabled: value })}
+                label={t('notifications.quietHours')}
+              />
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <Field label={t('notifications.from')}>
+                <input
+                  className="input"
+                  type="time"
+                  value={quiet.from ?? '23:00'}
+                  onChange={(event) => patchQuiet({ from: event.target.value })}
+                />
+              </Field>
+              <Field label={t('notifications.to')}>
+                <input
+                  className="input"
+                  type="time"
+                  value={quiet.to ?? '08:00'}
+                  onChange={(event) => patchQuiet({ to: event.target.value })}
+                />
+              </Field>
+            </div>
+          </div>
+        </div>
+      </Section>
+      </div>
+
+      <div hidden={tab !== 'memory'}>
       <Section title={t('settings.memoryLocation')} description={t('settings.memoryLocationHint')}>
         <div className="flex flex-col gap-3">
           <input
@@ -245,6 +419,11 @@ export default function Settings({
             <button type="button" className="btn btn-ghost" onClick={() => api.openFolder('memory')}>
               {t('settings.openFolder')}
             </button>
+            {draft.obsidian?.enabled && (
+              <button type="button" className="btn btn-ghost" onClick={() => api.openFolder('obsidian')}>
+                {t('dashboard.openObsidian')}
+              </button>
+            )}
           </div>
 
           {restartNeeded && (
@@ -260,14 +439,24 @@ export default function Settings({
           )}
         </div>
       </Section>
+      </div>
 
+      <div hidden={tab !== 'routines'}>
       <Section title={t('settings.routines')}>
+        {agentReady !== true && (
+          <p className="field-hint mb-3">{t('settings.agentRequired')}</p>
+        )}
+        {agentReady === true && githubReady !== true && (
+          <p className="field-hint mb-3">{t('settings.githubRequired')}</p>
+        )}
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-3">
             <label className="check">
               <input
                 type="checkbox"
-                checked={routines.daily?.enabled !== false}
+                checked={agentReady === true && routines.daily?.enabled === true}
+                disabled={agentReady !== true}
+                title={agentReady !== true ? t('settings.agentRequired') : undefined}
                 onChange={(event) =>
                   setDraft({
                     ...draft,
@@ -275,8 +464,9 @@ export default function Settings({
                   })
                 }
               />
-              {t('settings.daily')}
+              {t('settings.routineDaily.title')}
             </label>
+            <p className="field-hint">{t('settings.routineDaily.body')}</p>
             <Field label={t('settings.time')}>
               <input
                 className="input"
@@ -295,7 +485,15 @@ export default function Settings({
             <label className="check">
               <input
                 type="checkbox"
-                checked={routines.weekly?.enabled !== false}
+                checked={agentReady === true && githubReady === true && routines.weekly?.enabled === true}
+                disabled={agentReady !== true || githubReady !== true}
+                title={
+                  agentReady !== true
+                    ? t('settings.agentRequired')
+                    : githubReady !== true
+                      ? t('settings.githubRequired')
+                      : undefined
+                }
                 onChange={(event) =>
                   setDraft({
                     ...draft,
@@ -303,8 +501,9 @@ export default function Settings({
                   })
                 }
               />
-              {t('settings.weekly')}
+              {t('settings.routineWeekly.title')}
             </label>
+            <p className="field-hint">{t('settings.routineWeekly.body')}</p>
             <Field label={t('settings.day')}>
               <select
                 className="select"
@@ -339,7 +538,19 @@ export default function Settings({
           </div>
         </div>
       </Section>
+      </div>
 
+      <div hidden={tab !== 'memory'}>
+      <Section title={t('settings.sessionLoad')} description={t('settings.sessionLoadHint')}>
+        {load ? (
+          <p className="text-[12px]">
+            ≈ <strong>{load.sessionTokens}</strong> {t('settings.tokens')} · INDEX {load.indexTokens} ·{' '}
+            {t('settings.rules')} {load.rulesTokens} · {load.cards.length} {t('settings.cards')}
+          </p>
+        ) : (
+          <p className="field-hint">—</p>
+        )}
+      </Section>
       <DepartmentsSection t={t} notify={notify} />
 
       <ProjectsSection
@@ -352,59 +563,62 @@ export default function Settings({
           onSaved?.(next);
         }}
       />
+      </div>
 
+      <div hidden={tab !== 'routines'}>
       <Section title={t('settings.github')} description={t('settings.neverShown')}>
         <div className="space-y-4">
-          <Field label={t('settings.repoUrl')} hint={t('settings.repoUrlHint')}>
-            <input
-              className="input font-mono text-[12px]"
-              placeholder="https://github.com/<user>/<memory-repo>.git"
-              value={draft.git?.remoteUrl ?? ''}
-              onChange={(event) => patch('git', { remoteUrl: event.target.value })}
-            />
-          </Field>
+          <GithubPanel
+            t={t}
+            notify={notify}
+            git={draft.git ?? {}}
+            onGitChange={(value) => patch('git', value)}
+          />
+        </div>
+      </Section>
+      </div>
 
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={draft.git?.autoPushWeekly === true}
-              onChange={(event) => patch('git', { autoPushWeekly: event.target.checked })}
-            />
-            {t('settings.autoPush')}
-          </label>
+      <div hidden={tab !== 'memory'}>
+      <Transfer t={t} notify={notify} />
+      </div>
 
-          <div className="space-y-2">
-            <div className="field-label">{t('settings.storedSecrets')}</div>
-            {secrets.length === 0 && <p className="field-hint">—</p>}
-            {secrets.map((name) => (
-              <div key={name} className="flex items-center gap-3 text-[12px]">
-                <code className="font-mono">{name}</code>
-                <span className="muted">••••••••</span>
-                <button type="button" className="btn btn-ghost ml-auto" onClick={() => removeSecret(name)}>
-                  {t('common.delete')}
-                </button>
-              </div>
-            ))}
-          </div>
+      <div hidden={tab !== 'agents'}>
+      <Section title={t('settings.agents')} description={t('settings.agentsHint')}>
+        <AgentsPanel t={t} notify={notify} />
+      </Section>
+      </div>
 
-          <div className="grid gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
-            <input
-              className="input"
-              placeholder={t('settings.secretName')}
-              value={secretName}
-              onChange={(event) => setSecretName(event.target.value)}
-            />
-            <input
-              className="input"
-              type="password"
-              placeholder={t('settings.secretValue')}
-              value={secretValue}
-              onChange={(event) => setSecretValue(event.target.value)}
-            />
-            <button type="button" className="btn" onClick={saveSecret} disabled={busy}>
-              {t('common.save')}
-            </button>
-          </div>
+      <div hidden={tab !== 'advanced'}>
+      <Section title={t('settings.storedSecrets')} description={t('settings.secretsHint')}>
+        <div className="space-y-2">
+          {secrets.length === 0 && <p className="field-hint">—</p>}
+          {secrets.map((name) => (
+            <div key={name} className="flex items-center gap-3 text-[12px]">
+              <code className="font-mono">{name}</code>
+              <span className="muted">••••••••</span>
+              <button type="button" className="btn btn-ghost ml-auto" onClick={() => removeSecret(name)}>
+                {t('common.delete')}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
+          <input
+            className="input"
+            placeholder={t('settings.secretName')}
+            value={secretName}
+            onChange={(event) => setSecretName(event.target.value)}
+          />
+          <input
+            className="input"
+            type="password"
+            placeholder={t('settings.secretValue')}
+            value={secretValue}
+            onChange={(event) => setSecretValue(event.target.value)}
+          />
+          <button type="button" className="btn" onClick={saveSecret} disabled={busy}>
+            {t('common.save')}
+          </button>
         </div>
       </Section>
 
@@ -448,6 +662,7 @@ export default function Settings({
           </div>
         </div>
       </Section>
+      </div>
     </div>
   );
 }

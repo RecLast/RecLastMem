@@ -19,7 +19,26 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+// Short-lived GET cache: moving between tabs must not refetch everything.
+// Any write clears it, so a refresh after a change always sees fresh data.
+const CACHE_TTL = 8000;
+const cache = new Map();
+
+export function invalidateCache() {
+  cache.clear();
+}
+
+async function request(path, { method = 'GET', body, cache: cacheable = true } = {}) {
+  const key = `${method} ${path}`;
+  if (method === 'GET' && cacheable) {
+    const hit = cache.get(key);
+    if (hit && hit.expires > Date.now()) {
+      return hit.data;
+    }
+  } else if (method !== 'GET') {
+    cache.clear();
+  }
+
   const headers = { 'x-reclastmem-token': currentToken() };
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -40,6 +59,10 @@ async function request(path, { method = 'GET', body } = {}) {
 
   if (!response.ok) {
     throw new ApiError(payload?.message ?? `HTTP ${response.status}`, payload?.error ?? 'http-error', payload);
+  }
+
+  if (method === 'GET' && cacheable) {
+    cache.set(key, { expires: Date.now() + CACHE_TTL, data: payload });
   }
   return payload;
 }
@@ -69,9 +92,158 @@ export const api = {
   machineConfig: () => request('/api/machine-config'),
   saveMachineConfig: (config) => request('/api/machine-config', { method: 'PUT', body: { config } }),
   gitStatus: () => request('/api/git/status'),
+  gitRemote: () => request('/api/git/remote'),
+  gitLog: (limit = 20) => request(`/api/git/log?limit=${limit}`),
+  gitShow: (hash) => request(`/api/git/show?hash=${encodeURIComponent(hash)}`),
   gitDiff: () => request('/api/git/diff'),
-  gitPush: () => request('/api/git/push', { method: 'POST', body: {} }),
+  gitPush: (confirm = false) => request('/api/git/push', { method: 'POST', body: { confirm } }),
+  transferStatus: () => request('/api/transfer/status'),
+  exportBackup: () => request('/api/transfer/export', { method: 'POST', body: {} }),
+  uploadBackup: async (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await fetch('/api/transfer/upload', {
+      method: 'POST',
+      headers: { 'x-reclastmem-token': currentToken() },
+      body: form,
+    });
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      throw new ApiError(payload?.message ?? `HTTP ${response.status}`, payload?.error ?? 'http-error', payload);
+    }
+    return payload;
+  },
+  importDryRun: (zipPath) =>
+    request('/api/transfer/import/dry-run', { method: 'POST', body: { zipPath } }),
+  importBackup: (zipPath, confirmText) =>
+    request('/api/transfer/import', { method: 'POST', body: { zipPath, confirmText } }),
+  dataList: () => request('/api/data'),
+  dataSchema: (id) => request(`/api/data/${encodeURIComponent(id)}/schema`),
+  dataRows: (id, { offset = 0, limit = 100, q = '' } = {}) =>
+    request(
+      `/api/data/${encodeURIComponent(id)}/rows?offset=${offset}&limit=${limit}&q=${encodeURIComponent(q)}`,
+    ),
+  dataAddRow: (id, values) =>
+    request(`/api/data/${encodeURIComponent(id)}/rows`, { method: 'POST', body: { values } }),
+  dataUpdateRow: (id, index, values) =>
+    request(`/api/data/${encodeURIComponent(id)}/rows/${index}`, {
+      method: 'PATCH',
+      body: { values },
+    }),
+  dataDeleteRow: (id, index) =>
+    request(`/api/data/${encodeURIComponent(id)}/rows/${index}`, { method: 'DELETE' }),
+  dataDeleted: (id) => request(`/api/data/${encodeURIComponent(id)}/deleted`),
+  dataRestoreRow: (id, index) =>
+    request(`/api/data/${encodeURIComponent(id)}/restore/${index}`, { method: 'POST', body: {} }),
+  dataProposals: () => request('/api/data/proposals'),
+  dataApplyProposal: (id) =>
+    request(`/api/data/proposals/${encodeURIComponent(id)}/apply`, { method: 'POST', body: {} }),
+  dataDiscardProposal: (id) =>
+    request(`/api/data/proposals/${encodeURIComponent(id)}/discard`, { method: 'POST', body: {} }),
+  ingestList: () => request('/api/ingest'),
+  ingestScan: (path, name) =>
+    request('/api/ingest/scan', { method: 'POST', body: { path, name } }),
+  ingestManifest: (batch) => request(`/api/ingest/${encodeURIComponent(batch)}`),
+  ingestData: (batch, file, id) =>
+    request(`/api/ingest/${encodeURIComponent(batch)}/data`, {
+      method: 'POST',
+      body: { file, id },
+    }),
+  ingestPlace: (batch, file, target) =>
+    request(`/api/ingest/${encodeURIComponent(batch)}/place`, {
+      method: 'POST',
+      body: { file, target },
+    }),
+  ingestClear: (batch) =>
+    request(`/api/ingest/${encodeURIComponent(batch)}/clear`, { method: 'POST', body: {} }),
+  notifications: (unreadOnly = false) =>
+    request(`/api/notifications${unreadOnly ? '?unread=1' : ''}`),
+  readNotification: (id) =>
+    request(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} }),
+  readAllNotifications: () => request('/api/notifications/read-all', { method: 'POST', body: {} }),
+  notificationSettings: () => request('/api/notifications/settings'),
+  updateNotificationSettings: (patch) =>
+    request('/api/notifications/settings', { method: 'PATCH', body: patch }),
+  quickNotes: () => request('/api/quick'),
+  addQuickNote: (body) => request('/api/quick', { method: 'POST', body }),
+  uploadCanvasImage: (body) => request('/api/canvas/image', { method: 'POST', body }),
+  mapMemory: () => request('/api/map/memory'),
+  mapCode: (slug) => request(`/api/map/code?slug=${encodeURIComponent(slug)}`),
+  memoryLoad: () => request('/api/memory/load'),
+  githubStatus: () => request('/api/github/status'),
+  githubConnect: (token) => request('/api/github/connect', { method: 'POST', body: { token } }),
+  githubDisconnect: () => request('/api/github/disconnect', { method: 'POST', body: {} }),
+  githubRepos: () => request('/api/github/repos'),
+  githubCloneMemory: (body) => request('/api/github/memory/clone', { method: 'POST', body }),
+  projectRoots: () => request('/api/project-roots'),
+  saveProjectRoots: (roots) => request('/api/project-roots', { method: 'PUT', body: { roots } }),
+  discoverLocations: () => request('/api/projects/locations/discover', { method: 'POST', body: {} }),
+  setProjectLocation: (slug, path) =>
+    request(`/api/projects/${encodeURIComponent(slug)}/location`, { method: 'PUT', body: { path } }),
+  agents: () => request('/api/agents'),
+  detectAgents: () => request('/api/agents/detect', { method: 'POST', body: {} }),
+  agentLogin: (key) => request(`/api/agents/${encodeURIComponent(key)}/login`, { method: 'POST', body: {} }),
+  setAgentSignedIn: (key, value) =>
+    request('/api/agents/signed-in', { method: 'PUT', body: { key, value } }),
+  saveAgentOrder: (order, defaultKey) =>
+    request('/api/agents/order', { method: 'PUT', body: { order, defaultKey } }),
+  archiveQuickNote: (id) =>
+    request(`/api/quick/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  updateQuickNote: (id, patch) =>
+    request(`/api/quick/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
+  markQuickConverted: (id, target) =>
+    request(`/api/quick/${encodeURIComponent(id)}/converted`, {
+      method: 'POST',
+      body: { target },
+    }),
+  board: () => request('/api/board'),
+  boardToday: () => request('/api/board/today'),
+  calendar: (from, to) =>
+    request(`/api/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  createCard: (body) => request('/api/board/cards', { method: 'POST', body }),
+  updateCard: (id, body) => request(`/api/board/cards/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  archiveCard: (id) => request(`/api/board/cards/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  routines: () => request('/api/routines'),
+  boardRoutines: () => request('/api/board/routines'),
+  createRoutine: (body) => request('/api/board/routines', { method: 'POST', body }),
+  updateRoutine: (id, body) =>
+    request(`/api/board/routines/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  routineDone: (id) =>
+    request(`/api/board/routines/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }),
+  archiveRoutine: (id) =>
+    request(`/api/board/routines/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  dataUpload: async (file, fields = {}) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== null && value !== '') {
+        form.append(key, value);
+      }
+    }
+    form.append('file', file);
+    const response = await fetch('/api/data/upload', {
+      method: 'POST',
+      headers: { 'x-reclastmem-token': currentToken() },
+      body: form,
+    });
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      throw new ApiError(payload?.message ?? `HTTP ${response.status}`, payload?.error ?? 'http-error', payload);
+    }
+    return payload;
+  },
   checkup: () => request('/api/health/checkup', { method: 'POST', body: {} }),
+  logs: (level = 'warn', limit = 200) =>
+    request(`/api/logs?level=${encodeURIComponent(level)}&limit=${limit}`, { cache: false }),
   clients: () => request('/api/clients'),
   updateCheck: (force = false) => request(`/api/update/check${force ? '?force=1' : ''}`),
   testMcp: () => request('/api/mcp/test', { method: 'POST', body: {} }),

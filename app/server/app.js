@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import Fastify from 'fastify';
+import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { TOKEN_SECRET_NAME, tokensMatch } from './api-token.js';
 import { createClientRegistry } from './clients.js';
@@ -10,12 +11,18 @@ import { createCredentialStore } from './credentials.js';
 import { createGraphify } from './graphify.js';
 import { createProjectsService } from './projects.js';
 import { scanProject } from './project-scan.js';
+import { assertLocation } from './projects-location.js';
 import { resolveDirs } from './config.js';
 import { atomicWrite } from './atomic.js';
 import { parseJson } from './json.js';
 import { registerMcpRoute } from './mcp-http.js';
 import { runMcpSelfTest } from './mcp-self-test.js';
 import { createMemoryService } from './memory-tools.js';
+import { createDataService } from './data/service.js';
+import { createBoardService } from './board.js';
+import { createNotificationsService, notificationStateFile } from './notifications.js';
+import { createIngestService } from './ingest.js';
+import { createQuickNotesService } from './quick-notes.js';
 import { registerApiRoutes } from './routes.js';
 
 const startedAt = Date.now();
@@ -70,7 +77,44 @@ export function createApp({
   updateChecker,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
-  const memory = createMemoryService({ memoryRoot, logger });
+
+  // Slow requests are the first clue when a tab hangs: 300 ms warns, 1 s errors.
+  app.addHook('onRequest', async (request) => {
+    request.startTime = process.hrtime.bigint();
+  });
+  app.addHook('onResponse', async (request, reply) => {
+    if (!request.startTime) {
+      return;
+    }
+    const ms = Number(process.hrtime.bigint() - request.startTime) / 1e6;
+    const line = `${request.method} ${request.url} ${Math.round(ms)}ms ${reply.statusCode}`;
+    if (ms > 1000) {
+      logger?.error(`slow api ${line}`);
+    } else if (ms > 300) {
+      logger?.warn(`slow api ${line}`);
+    }
+  });
+
+  app.register(multipart, {
+    limits: {
+      fileSize: 1024 * 1024 * 1024,
+      files: 1,
+    },
+  });
+  const boardService = createBoardService({ memoryRoot, logger });
+  const memory = createMemoryService({ memoryRoot, logger, boardService });
+  const dataService = createDataService({
+    memoryRoot,
+    backupsDir: dirs.backupsDir,
+    logger,
+  });
+  const ingestService = createIngestService({
+    memoryRoot,
+    dataService,
+    backupsDir: dirs.backupsDir,
+    logger,
+  });
+  const quickService = createQuickNotesService({ memoryRoot, logger });
   const clients = createClientRegistry({ file: path.join(dirs.configDir, 'state', 'clients.json') });
 
   let credentialStore = credentials;
@@ -114,6 +158,15 @@ export function createApp({
     },
   };
 
+  const notifications = createNotificationsService({
+    file: notificationStateFile(dirs.configDir),
+    settingsProvider: () => state.settings,
+    boardService,
+    logger,
+  });
+  state.notifications = notifications;
+  app.decorate('notifications', notifications);
+
   app.addHook('onRequest', async (request, reply) => {
     const host = request.headers.host ?? '';
     if (!allowedHosts.has(host)) {
@@ -138,7 +191,11 @@ export function createApp({
       return;
     }
 
-    if (!url.startsWith('/api') || PUBLIC_ROUTES.has(url)) {
+    if (
+      !url.startsWith('/api') ||
+      PUBLIC_ROUTES.has(url) ||
+      url.startsWith('/api/quick/image/')
+    ) {
       return;
     }
 
@@ -176,14 +233,59 @@ export function createApp({
       logger,
     });
 
+  const relocateProjectHandler = async ({ slug, path: target }) => {
+    const resolved = await assertLocation({ slug, target });
+    await persistProjectPath(slug, resolved);
+    return { saved: true, slug, path: resolved };
+  };
+
+  const projectInfoHandler = async ({ slug } = {}) => {
+    const service = createProjectsService({
+      memoryRoot,
+      templateDir: path.join(repoRoot, 'base', 'projects', '_template'),
+    });
+    const list = await service.list({ codePaths: state.config.projectPaths ?? {} });
+    const projects = list.active.map((project) => ({
+      slug: project.slug,
+      name: project.name,
+      repo: project.repo || null,
+      requirements: project.requirements ?? [],
+      codePath: project.codePath ?? null,
+      cloned: Boolean(project.codePath),
+      departments: project.departments,
+      color: project.color,
+    }));
+    if (slug) {
+      return { projects: projects.filter((project) => project.slug === slug) };
+    }
+    return { projects };
+  };
+
   registerMcpRoute(app, {
     service: memory,
     version,
     logger,
     clients,
     scanProject: scanProjectHandler,
+    relocateProject: relocateProjectHandler,
+    projectInfo: projectInfoHandler,
+    dataService,
+    ingestService,
+    boardService,
+    quickService,
   });
-  registerApiRoutes(app, { memoryRoot, dirs, state, logger, version, repoRoot });
+  registerApiRoutes(app, {
+    memoryRoot,
+    dirs,
+    state,
+    logger,
+    version,
+    repoRoot,
+    dataService,
+    boardService,
+    ingestService,
+    quickService,
+  });
 
   app.get('/api/health', async () => {
     let manifest = null;

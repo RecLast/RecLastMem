@@ -2,7 +2,8 @@
   "version": 1,
   "general": {
     "language": "en",
-    "theme": "dark"
+    "theme": "dark",
+    "alerts": "popup"
   },
   "distill": {
     "autoApply": "conflicts-only",
@@ -18,12 +19,12 @@
   },
   "routines": {
     "daily": {
-      "enabled": true,
+      "enabled": false,
       "time": "03:00",
       "tasks": ["manifest", "health", "graphify"]
     },
     "weekly": {
-      "enabled": true,
+      "enabled": false,
       "day": "sunday",
       "time": "04:00",
       "tasks": ["manifest", "health", "graphify", "backup"]
@@ -40,5 +41,22 @@
   "git": {
     "autoPushWeekly": false,
     "requirePrivateRemote": true
+  },
+  "dashboard": {
+    "slots": ["kanban"]
+  },
+  "notifications": {
+    "enabled": true,
+    "routines": true,
+    "tasks": true,
+    "overdue": true,
+    "sound": true,
+    "uiToast": true,
+    "trayBalloon": true,
+    "quietHours": {
+      "enabled": false,
+      "from": "23:00",
+      "to": "08:00"
+    }
   }
 }

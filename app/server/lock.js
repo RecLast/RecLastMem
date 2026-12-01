@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -22,11 +23,33 @@ export function isProcessAlive(pid) {
   }
 }
 
+/** On Windows, a recycled PID may belong to an unrelated program. */
+function isRecLastMemProcess(pid) {
+  if (!isProcessAlive(pid)) {
+    return false;
+  }
+  if (process.platform !== 'win32') {
+    return true;
+  }
+  try {
+    const output = execFileSync(
+      'tasklist',
+      ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+      { encoding: 'utf8', windowsHide: true },
+    );
+    return /RecLastMem/i.test(output);
+  } catch {
+    // If the process table cannot be read, keep the conservative answer.
+    return true;
+  }
+}
+
 /**
  * Creates an exclusive lock file containing the current pid.
  * A stale lock (dead pid) is replaced. Two live instances never run together.
+ * verifyOwner also checks the process name so a recycled PID cannot block startup.
  */
-export function acquireInstanceLock(lockFile) {
+export function acquireInstanceLock(lockFile, { verifyOwner = false } = {}) {
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -56,7 +79,7 @@ export function acquireInstanceLock(lockFile) {
         // Unreadable lock is treated as stale.
       }
 
-      if (isProcessAlive(ownerPid)) {
+      if (isProcessAlive(ownerPid) && (!verifyOwner || isRecLastMemProcess(ownerPid))) {
         throw new InstanceLockedError(`another instance is running (pid ${ownerPid})`);
       }
 

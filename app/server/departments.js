@@ -5,6 +5,7 @@ import { atomicWrite } from './atomic.js';
 import { parseFrontmatter } from './manifest.js';
 import { setFrontmatterFields, yamlValue } from './markdown.js';
 import { resolveInside } from './paths.js';
+import { normaliseColor } from './palette.js';
 
 export const RESERVED_DEPARTMENT_IDS = new Set([
   'system',
@@ -39,7 +40,7 @@ function validateId(id) {
   }
 }
 
-function template({ id, name, description, whenToUse, date }) {
+function template({ id, name, description, whenToUse, color, date }) {
   return `---
 type: rules
 scope: department
@@ -47,6 +48,7 @@ owner: ${id}
 name: ${yamlValue(name)}
 description: ${yamlValue(description)}
 whenToUse: ${yamlValue(whenToUse)}
+color: ${normaliseColor(color)}
 status: active
 archivedFrom: ""
 updated: ${date}
@@ -82,6 +84,7 @@ function summarize(id, base, archived) {
     name: base.data.name || id,
     description: base.data.description || '',
     whenToUse: base.data.whenToUse || '',
+    color: normaliseColor(base.data.color),
     status: archived ? 'archived' : base.data.status || 'active',
     archivedFrom: base.data.archivedFrom || '',
     updated: base.data.updated || null,
@@ -163,7 +166,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
       };
     },
 
-    async create({ id, name, description, whenToUse }) {
+    async create({ id, name, description, whenToUse, color }) {
       validateId(id);
       if (!name || String(name).trim().length === 0) {
         throw new DepartmentError('invalid-input', 'name is required');
@@ -180,6 +183,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
           name: String(name).trim(),
           description: String(description ?? '').trim(),
           whenToUse: String(whenToUse ?? '').trim(),
+          color,
           date: localDate(now()),
         }),
       );
@@ -187,7 +191,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
       return { created: id, file: `departments/${id}/_base.md` };
     },
 
-    async update(id, { name, description, whenToUse }) {
+    async update(id, { name, description, whenToUse, color }) {
       const file = path.join(root, id, '_base.md');
       if (!fs.existsSync(file)) {
         throw new DepartmentError('not-found', `department "${id}" not found`);
@@ -197,6 +201,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
       if (name !== undefined) updates.name = String(name).trim();
       if (description !== undefined) updates.description = String(description).trim();
       if (whenToUse !== undefined) updates.whenToUse = String(whenToUse).trim();
+      if (color !== undefined) updates.color = normaliseColor(color);
 
       const text = fs.readFileSync(file, 'utf8');
       await atomicWrite(file, setFrontmatterFields(text, updates));

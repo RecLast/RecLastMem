@@ -121,7 +121,7 @@ test('tool errors come back as isError results, not crashes', async () => {
       arguments: { path: 'inbox/2026-11-28.md' },
     });
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /only .md files under/);
+    assert.match(result.content[0].text, /only canonical/);
   } finally {
     await ctx.close();
   }

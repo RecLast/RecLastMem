@@ -22,6 +22,57 @@ const BATCH_PATTERN = /^\d{4}-\d{2}-\d{2}-\d{3}$/;
 const ACTIONS = new Set(['append', 'replace_section', 'create', 'skip']);
 const MAX_SEARCH_RESULTS = 20;
 const MAX_TEXT_LENGTH = 20_000;
+// Read tools return at most this much text per call; callers page with offset.
+const READ_CHUNK = 4000;
+
+/** Cuts a chunk on a line boundary so nothing is lost or split mid-line. */
+function readChunk(content, offset = 0) {
+  const total = String(content ?? '').length;
+  const start = Math.max(0, Math.min(Number(offset) || 0, total));
+  let end = Math.min(total, start + READ_CHUNK);
+  if (end < total) {
+    const newline = content.lastIndexOf('\n', end);
+    if (newline > start) {
+      end = newline + 1;
+    }
+  }
+  return {
+    content: content.slice(start, end),
+    offset: start,
+    totalChars: total,
+    truncated: end < total,
+    nextOffset: end < total ? end : null,
+  };
+}
+// Kinds describe what the entry is. board/routine/note are traces of working
+// list items and are skipped during distillation (plan 1.4).
+const LOG_KINDS = new Set([
+  'note',
+  'task',
+  'done',
+  'board',
+  'routine',
+  'rule',
+  'decision',
+  'bug',
+  'fact',
+  'correction',
+  'preference',
+  'project',
+]);
+const CANONICAL_SCAN_BUDGET = 2 * 1024 * 1024;
+const CANONICAL_SCAN_FILE_LIMIT = 256 * 1024;
+const DUPLICATE_MIN_LENGTH = 24;
+
+/** Lowercase, strip the bullet marker and collapse whitespace for comparison. */
+function normaliseLine(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/^[-*]\s+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 
 function localDate(date = new Date()) {
   const year = date.getFullYear();
@@ -59,11 +110,56 @@ function isCanonicalPath(relativePath) {
   return CANONICAL_DIRS.some((dir) => relativePath.startsWith(`${dir}/`));
 }
 
+function isStagingPath(relativePath) {
+  return relativePath.startsWith('_import/') && /\.(md|txt)$/.test(relativePath);
+}
+
+/**
+ * Exact-match guard against the canonical files. Bounded on purpose: the scan
+ * stops after a small budget so a write never walks the whole memory folder.
+ */
+async function findInCanonical(memoryRoot, normalisedLines) {
+  const needles = normalisedLines.filter((line) => line.length >= DUPLICATE_MIN_LENGTH);
+  if (needles.length === 0) {
+    return null;
+  }
+
+  const paths = [];
+  for (const dir of CANONICAL_DIRS) {
+    listMarkdown(memoryRoot, dir, paths);
+  }
+
+  let budget = CANONICAL_SCAN_BUDGET;
+  for (const rel of paths.sort()) {
+    const absolute = path.join(memoryRoot, rel);
+    let stat;
+    try {
+      stat = await fsp.stat(absolute);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile() || stat.size > CANONICAL_SCAN_FILE_LIMIT) {
+      continue;
+    }
+    budget -= stat.size;
+    if (budget < 0) {
+      break;
+    }
+    const content = await fsp.readFile(absolute, 'utf8');
+    const haystack = content.split(/\r?\n/).map(normaliseLine);
+    if (needles.every((needle) => haystack.some((line) => line.includes(needle)))) {
+      return rel;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Memory operations used by both MCP tools and HTTP routes.
  * One instance per process keeps every write in a single queue.
  */
-export function createMemoryService({ memoryRoot, logger, now = () => new Date() }) {
+export function createMemoryService({ memoryRoot, logger, boardService, now = () => new Date() }) {
   const store = new FileStore(memoryRoot);
 
   async function readManifest() {
@@ -127,22 +223,25 @@ export function createMemoryService({ memoryRoot, logger, now = () => new Date()
       };
     },
 
-    async read({ path: relativePath }) {
-      if (!isCanonicalPath(relativePath)) {
+    async read({ path: relativePath, offset = 0 }) {
+      if (!isCanonicalPath(relativePath) && !isStagingPath(relativePath)) {
         throw new ToolError(
-          'only .md files under system/, departments/ or projects/ can be read',
+          'only canonical .md files or staged .md/.txt files under _import/ can be read',
           'path-not-allowed',
         );
       }
 
       const content = await store.read(relativePath);
+      if (isStagingPath(relativePath)) {
+        assertNoSecrets(content, relativePath);
+      }
       const stat = await store.stat(relativePath);
 
       return {
         path: relativePath,
         lines: content.split(/\r?\n/).length,
         updatedAt: stat.mtime.toISOString(),
-        content,
+        ...readChunk(content, offset),
       };
     },
 
@@ -185,13 +284,16 @@ export function createMemoryService({ memoryRoot, logger, now = () => new Date()
       return { query: trimmed, count: results.length, results };
     },
 
-    async log({ agent, project = 'none', text }) {
+    async log({ agent, project = 'none', text, kind = 'note', dueDate, department }) {
       const body = String(text ?? '').trim();
       if (body.length === 0) {
         throw new ToolError('text is required', 'invalid-input');
       }
       if (body.length > MAX_TEXT_LENGTH) {
         throw new ToolError(`text is longer than ${MAX_TEXT_LENGTH} characters`, 'input-too-large');
+      }
+      if (!LOG_KINDS.has(kind)) {
+        throw new ToolError(`kind must be one of ${[...LOG_KINDS].join(', ')}`, 'invalid-kind');
       }
 
       assertNoSecrets(body, 'memory_log');
@@ -209,13 +311,55 @@ export function createMemoryService({ memoryRoot, logger, now = () => new Date()
         .map((line) => line.trim())
         .filter((line) => line.length > 0)
         .map((line) => (line.startsWith('- ') ? line : `- ${line}`))
+        .map((line) => (kind === 'task' || kind === 'done' ? `${line} [${kind}]` : line))
         .join('\n');
+
+      // Duplicate guard: the same bullet is written once. Distillation repeats
+      // this check against the target file before applying anything.
+      const today = (await store.readOptional(file)) ?? '';
+      const todayLines = today.split(/\r?\n/).map(normaliseLine);
+      const newLines = bullets.split(/\r?\n/).map(normaliseLine);
+      const alreadyInInbox = newLines.every(
+        (line) => line.length === 0 || todayLines.includes(line),
+      );
+      if (alreadyInInbox) {
+        logger?.info(`memory_log: duplicate skipped -> ${file}`);
+        return { file, written: false, reason: 'duplicate' };
+      }
+
+      const duplicate = await findInCanonical(memoryRoot, newLines);
+      if (duplicate) {
+        logger?.info(`memory_log: already in ${duplicate}, skipped`);
+        return { file, written: false, reason: 'already-canonical', target: duplicate };
+      }
 
       const entry = `### ${localTime(date)} | ${label} | ${slug}\n${bullets}`;
       await store.appendBlock(file, entry);
 
+      let card = null;
+      if (boardService) {
+        const title = body.split(/\r?\n/)[0].slice(0, 200);
+        if (kind === 'task') {
+          card = await boardService.createCard({
+            title,
+            note: body,
+            due: dueDate,
+            project: slug === 'none' ? null : slug,
+            department,
+            source: 'agent',
+          });
+        } else if (kind === 'done') {
+          card = await boardService.completeByTitle({
+            title,
+            project: slug === 'none' ? null : slug,
+            department,
+            source: 'agent',
+          });
+        }
+      }
+
       logger?.info(`memory_log: ${label} -> ${file}`);
-      return { file, entry };
+      return { file, entry, card, written: true };
     },
 
     async inboxPending() {
@@ -263,12 +407,13 @@ export function createMemoryService({ memoryRoot, logger, now = () => new Date()
       };
     },
 
-    async readProcessing({ file }) {
+    async readProcessing({ file, offset = 0 }) {
       const allowed = /^inbox\/processing\/[0-9A-Za-z._-]+\.md$/;
       if (!allowed.test(file)) {
         throw new ToolError('file must be a batch under inbox/processing/', 'path-not-allowed');
       }
-      return { file, content: await store.read(file) };
+      const content = await store.read(file);
+      return { file, ...readChunk(content, offset) };
     },
 
     async propose({ batch, changes }) {

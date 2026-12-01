@@ -60,3 +60,55 @@ test('unknown routes return 404', async () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('tray strings follow the dashboard language', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reclastmem-app-'));
+  const trSettings = { general: { language: 'tr', theme: 'dark' } };
+  const app = createApp({
+    memoryRoot: root,
+    config,
+    settings: trSettings,
+    version: '0.1.0',
+    apiToken: 'test-token',
+  });
+  try {
+    const client = testClient(app, { token: 'test-token', port: config.port });
+    const response = await client.inject({ method: 'GET', url: '/api/tray/strings' });
+    assert.equal(response.statusCode, 200);
+
+    const body = response.json();
+    assert.equal(body.language, 'tr');
+    assert.equal(body.strings.open, 'Paneli aç');
+    assert.equal(body.strings.quit, 'Durdur ve çık');
+
+    const unauthorized = await client.injectRaw({ method: 'GET', url: '/api/tray/strings' });
+    assert.equal(unauthorized.statusCode, 401);
+  } finally {
+    await app.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tray strings fall back to English', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reclastmem-app-'));
+  const app = createApp({
+    memoryRoot: root,
+    config,
+    settings: { general: { language: 'de', theme: 'dark' } },
+    version: '0.1.0',
+    apiToken: 'test-token',
+  });
+  try {
+    const body = (
+      await testClient(app, { token: 'test-token', port: config.port }).inject({
+        method: 'GET',
+        url: '/api/tray/strings',
+      })
+    ).json();
+    assert.equal(body.language, 'en');
+    assert.equal(body.strings.open, 'Open dashboard');
+  } finally {
+    await app.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

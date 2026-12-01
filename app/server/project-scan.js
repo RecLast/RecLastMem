@@ -165,7 +165,14 @@ export async function scanProject({
   const finalGoal =
     String(goal ?? pkg?.description ?? `Imported from ${dir}`).trim() || `Imported from ${dir}`;
 
-  await projects.create({ slug, name: finalName, goal: finalGoal, departments });
+  await projects.create({
+    slug,
+    name: finalName,
+    goal: finalGoal,
+    departments,
+    // The stack is a first hint; the user can refine requirements later.
+    requirements: [...stack],
+  });
   await saveProjectPath(slug, dir);
 
   let graphifyResult;

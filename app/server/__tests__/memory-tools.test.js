@@ -94,6 +94,134 @@ test('log keeps blank line separation between entries', async () => {
   }
 });
 
+test('log writes the same fact only once (plan 1.9)', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    const text = 'Use refresh tokens with a seven day lifetime';
+
+    const first = await service.log({ agent: 'cursor', project: 'demo', text });
+    const second = await service.log({ agent: 'cursor', project: 'demo', text });
+
+    assert.equal(first.written, true);
+    assert.equal(second.written, false);
+    assert.equal(second.reason, 'duplicate');
+
+    const content = fs.readFileSync(path.join(root, 'inbox', '2026-11-28.md'), 'utf8');
+    assert.equal(content.split('Use refresh tokens').length - 1, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('log skips a fact that already lives in canonical memory', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    const fact = 'Deployments run on the staging branch first';
+
+    fs.writeFileSync(
+      path.join(root, 'projects', 'demo', 'decisions.md'),
+      `${frontmatter('decisions', 'demo')}\n# Decisions\n\n## Deploy\n- ${fact}\n`,
+      'utf8',
+    );
+    await writeManifest(root);
+
+    const result = await service.log({ agent: 'cursor', project: 'demo', text: fact });
+    assert.equal(result.written, false);
+    assert.equal(result.reason, 'already-canonical');
+    assert.equal(result.target, 'projects/demo/decisions.md');
+    assert.equal(fs.existsSync(path.join(root, 'inbox', '2026-11-28.md')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('log accepts the memory kinds and keeps board traces as plain bullets', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    await service.log({
+      agent: 'claude',
+      project: 'demo',
+      kind: 'rule',
+      text: 'Every change needs a test',
+    });
+    const trace = await service.log({
+      agent: 'other',
+      project: 'demo',
+      kind: 'board',
+      text: '[board] added: Pay the invoice',
+    });
+
+    assert.equal(trace.written, true);
+    const content = fs.readFileSync(path.join(root, 'inbox', '2026-11-28.md'), 'utf8');
+    assert.match(content, /- Every change needs a test\n/);
+    // The trace marker comes from the caller; the logger must not add another.
+    assert.match(content, /- \[board\] added: Pay the invoice\n/);
+    assert.doesNotMatch(content, /\[board\] added: Pay the invoice \[board\]/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('log rejects an unknown kind', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    await assert.rejects(
+      () => service.log({ agent: 'cursor', project: 'demo', text: 'x', kind: 'chat' }),
+      /kind must be one of/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('read returns a chunk on a line boundary and pages with offset', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    const lines = Array.from({ length: 400 }, (_, index) => `- line ${index} with some padding text`);
+    const body = `${frontmatter('decisions', 'demo')}\n# Decisions\n\n## Long\n${lines.join('\n')}\n`;
+    fs.writeFileSync(path.join(root, 'projects', 'demo', 'decisions.md'), body, 'utf8');
+    await writeManifest(root);
+
+    let offset = 0;
+    let rebuilt = '';
+    let calls = 0;
+    for (;;) {
+      const chunk = await service.read({ path: 'projects/demo/decisions.md', offset });
+      assert.ok(chunk.content.length <= 4000);
+      rebuilt += chunk.content;
+      calls += 1;
+      if (!chunk.truncated) {
+        break;
+      }
+      assert.equal(chunk.nextOffset, chunk.offset + chunk.content.length);
+      offset = chunk.nextOffset;
+      assert.ok(calls < 20);
+    }
+
+    assert.equal(rebuilt, body);
+    assert.ok(calls > 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('read past the end returns an empty chunk', async () => {
+  const root = await setupRoot();
+  try {
+    const service = serviceFor(root);
+    const chunk = await service.read({ path: 'system/INDEX.md', offset: 10_000 });
+    assert.equal(chunk.content, '');
+    assert.equal(chunk.truncated, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('log rejects secrets', async () => {
   const root = await setupRoot();
   try {

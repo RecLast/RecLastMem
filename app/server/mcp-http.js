@@ -26,9 +26,34 @@ function describe(body) {
  * concurrent agents independent and needs no session store. GET and DELETE are
  * rejected because stateless mode has no session stream to resume.
  */
-export function registerMcpRoute(app, { service, version, logger, clients, scanProject }) {
+export function registerMcpRoute(
+  app,
+  {
+    service,
+    version,
+    logger,
+    clients,
+    scanProject,
+    relocateProject,
+    projectInfo,
+    dataService,
+    ingestService,
+    boardService,
+    quickService,
+  },
+) {
   app.post('/mcp', async (request, reply) => {
-    const server = createMcpServer({ service, version, scanProject });
+    const server = createMcpServer({
+      service,
+      version,
+      scanProject,
+      relocateProject,
+      projectInfo,
+      dataService,
+      ingestService,
+      boardService,
+      quickService,
+    });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

@@ -17,6 +17,38 @@ export class GitError extends Error {
 
 const AUTHOR = ['-c', 'user.name=RecLastMem', '-c', 'user.email=memory@reclastmem.local'];
 
+/**
+ * Reads `git diff --numstat` and decides whether a push removes more than it
+ * adds. Growth is safe to upload; a shrink needs an explicit confirmation.
+ */
+export function classifyDiff(numstat) {
+  let additions = 0;
+  let deletions = 0;
+  let removedFiles = 0;
+  let files = 0;
+  for (const line of String(numstat ?? '').split(/\r?\n/)) {
+    const match = line.match(/^(\d+|-)\t(\d+|-)\t(.+)$/);
+    if (!match) {
+      continue;
+    }
+    files += 1;
+    const add = match[1] === '-' ? 0 : Number(match[1]);
+    const del = match[2] === '-' ? 0 : Number(match[2]);
+    additions += add;
+    deletions += del;
+    if (del > 0 && add === 0) {
+      removedFiles += 1;
+    }
+  }
+  return {
+    files,
+    additions,
+    deletions,
+    removedFiles,
+    destructive: removedFiles > 0 || deletions > 50,
+  };
+}
+
 async function git(cwd, args, { allowFailure = false } = {}) {
   try {
     const { stdout } = await execFileAsync('git', [...AUTHOR, ...args], {
@@ -108,6 +140,18 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
         behind,
         remote: typeof remoteUrl === 'string' ? remoteUrl : null,
         clean: changes.length === 0,
+      };
+    },
+
+    /** Summary used before exports: is a remote configured, and is it dirty? */
+    async remoteStatus() {
+      const current = await this.status();
+      return {
+        connected: current.isRepo && Boolean(current.remote),
+        dirtyCount: current.changes.length,
+        branch: current.branch,
+        ahead: current.ahead,
+        behind: current.behind,
       };
     },
 
@@ -204,7 +248,7 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
       return { checked: true, visibility: output };
     },
 
-    async push({ branch } = {}) {
+    async push({ branch, confirm = false } = {}) {
       await ensureRemote();
       if (!(await hasRemote())) {
         throw new GitError('no origin remote configured', 'no-remote');
@@ -215,6 +259,17 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
       await this.ensurePrivateRemote();
 
       await commandRunner(memoryRoot, ['fetch', 'origin', currentBranch], { allowFailure: true });
+
+      // A push that removes content is never silent: growth is fine, a shrink
+      // must be confirmed by the user (plan 2.4).
+      const summary = await this.changeSummary({ branch: currentBranch });
+      if (summary.destructive && confirm !== true) {
+        throw new GitError(
+          `this push removes content: ${summary.removedFiles} emptied file(s), ${summary.deletions} deleted line(s)`,
+          'destructive-push',
+        );
+      }
+
       const counts = await commandRunner(
         memoryRoot,
         ['rev-list', '--left-right', '--count', `origin/${currentBranch}...HEAD`],
@@ -236,10 +291,80 @@ export function createGit({ memoryRoot, settings = {}, logger, commandRunner = g
 
       await commandRunner(memoryRoot, ['push', 'origin', currentBranch]);
       logger?.info(`git: pushed ${currentBranch}`);
-      return { pushed: true, branch: currentBranch };
+      return { pushed: true, branch: currentBranch, summary };
+    },
+
+    /** Numbers behind the destructive-push guard. */
+    async changeSummary({ branch } = {}) {
+      const currentBranch =
+        branch ??
+        (await commandRunner(memoryRoot, ['rev-parse', '--abbrev-ref', 'HEAD'], {
+          allowFailure: true,
+        }));
+      const base = `origin/${String(currentBranch ?? '').trim()}`;
+      let comparedTo = 'HEAD';
+      try {
+        await commandRunner(memoryRoot, ['rev-parse', '--verify', base], { allowFailure: false });
+        comparedTo = base;
+      } catch {
+        comparedTo = 'HEAD';
+      }
+
+      const numstat = await commandRunner(memoryRoot, ['diff', '--numstat', comparedTo], {
+        allowFailure: true,
+      });
+      const untracked = await commandRunner(
+        memoryRoot,
+        ['ls-files', '--others', '--exclude-standard'],
+        { allowFailure: true },
+      );
+      const summary = classifyDiff(numstat);
+      return {
+        ...summary,
+        untrackedFiles: String(untracked ?? '')
+          .split(/\r?\n/)
+          .filter(Boolean).length,
+        comparedTo,
+      };
     },
 
     /** Remote summary used before destructive actions such as reset. */
+    async log({ limit = 20 } = {}) {
+      const max = Math.min(Math.max(Number(limit) || 20, 1), 100);
+      const raw = await commandRunner(memoryRoot, [
+        'log',
+        `--max-count=${max}`,
+        '--pretty=format:%H%x09%ad%x09%s',
+        '--date=iso',
+      ], { allowFailure: true });
+      return {
+        commits: String(raw ?? '')
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .map((line) => {
+            const [hash, date, ...message] = line.split('\t');
+            return { hash, date, message: message.join('\t') };
+          }),
+      };
+    },
+
+    /** One commit with its patch, capped so the UI stays responsive. */
+    async show({ hash }) {
+      if (!/^[0-9a-f]{7,40}$/i.test(String(hash ?? ''))) {
+        throw new GitError('invalid commit hash', 'invalid-hash');
+      }
+      const raw = await commandRunner(memoryRoot, [
+        'show',
+        '--stat',
+        '--patch',
+        '--no-color',
+        '--format=%H%n%ad%n%s',
+        '--date=iso',
+        String(hash),
+      ], { allowFailure: true });
+      return { hash, text: String(raw ?? '').slice(0, 40_000) };
+    },
+
     async remoteSummary() {
       await ensureRemote();
       if (!(await hasRemote())) {

@@ -45,6 +45,25 @@ function ensureSettings(root) {
 }
 
 /**
+ * Staged imports must never be committed. Older memory roots do not have the
+ * line yet, so it is appended once instead of replacing their .gitignore.
+ */
+function ensureImportIgnore(root) {
+  const file = path.join(root, '.gitignore');
+  let text = '';
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    text = '';
+  }
+  if (/^_import\/$/m.test(text)) {
+    return;
+  }
+  const prefix = text.length > 0 && !text.endsWith('\n') ? '\n' : '';
+  fs.writeFileSync(file, `${text}${prefix}_import/\n`, 'utf8');
+}
+
+/**
  * Creates the memory root from base/ on first run and repairs missing pieces
  * on later runs. Idempotent: running it twice changes nothing the second time.
  */
@@ -59,13 +78,17 @@ export async function ensureMemoryRoot({ root, baseDir, logger } = {}) {
   const created = !fs.existsSync(root);
 
   if (created) {
-    fs.mkdirSync(path.dirname(root), { recursive: true });
+    const parent = path.dirname(root);
+    if (!fs.existsSync(parent)) {
+      fs.mkdirSync(parent, { recursive: true });
+    }
     fs.cpSync(baseDir, root, { recursive: true });
     logger?.info(`memory root created at ${root}`);
   }
 
   ensureDirectories(root);
   const settingsCreated = ensureSettings(root);
+  ensureImportIgnore(root);
   const manifest = await writeManifest(root);
 
   let gitInitialized = false;

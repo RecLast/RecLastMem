@@ -46,7 +46,29 @@ export async function runMcpSelfTest({ port, token, timeoutMs = 5000 }) {
 
     const payload = await list.json();
     const tools = (payload.result?.tools ?? []).map((tool) => tool.name);
-    return { ok: true, tools, ms: Date.now() - started };
+    // A tool silently disappearing is a real regression, so the self-test
+    // checks the required set instead of only reporting a count.
+    const required = [
+      'memory_index',
+      'memory_read',
+      'memory_log',
+      'memory_propose',
+      'import_list',
+      'data_query',
+      'project_scan',
+      'project_relocate',
+      'project_info',
+      'graph_summary',
+      'board_add',
+      'routine_add',
+      'calendar_list',
+      'quick_note_add',
+    ];
+    const missing = required.filter((name) => !tools.includes(name));
+    if (missing.length > 0) {
+      return { ok: false, error: `missing tools: ${missing.join(', ')}`, tools };
+    }
+    return { ok: true, tools, count: tools.length, ms: Date.now() - started };
   } catch (error) {
     return { ok: false, error: error.name === 'AbortError' ? 'timeout' : error.message };
   } finally {

@@ -169,6 +169,14 @@ export function createScheduler({
         executed.push({ routine: 'weekly', ...result });
       }
 
+      if (typeof handlers.minute === 'function') {
+        try {
+          await handlers.minute();
+        } catch (error) {
+          logger?.error(`scheduler minute: ${error.message}`);
+        }
+      }
+
       if (executed.length > 0) {
         await save();
       }

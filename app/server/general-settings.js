@@ -4,7 +4,8 @@ import { parseJson } from './json.js';
 
 export const LANGUAGES = ['en', 'tr'];
 export const THEMES = ['dark', 'light'];
-export const DEFAULT_GENERAL = { language: 'en', theme: 'dark' };
+export const DEFAULT_GENERAL = { language: 'en', theme: 'dark', alerts: 'popup' };
+export const ALERT_STYLES = ['popup', 'toast'];
 
 export class GeneralSettingsError extends Error {
   constructor(message) {
@@ -27,6 +28,12 @@ export function validateGeneral(patch) {
       throw new GeneralSettingsError(`theme must be one of ${THEMES.join(', ')}`);
     }
     next.theme = patch.theme;
+  }
+  if (patch.alerts !== undefined) {
+    if (!ALERT_STYLES.includes(patch.alerts)) {
+      throw new GeneralSettingsError(`alerts must be one of ${ALERT_STYLES.join(', ')}`);
+    }
+    next.alerts = patch.alerts;
   }
   return next;
 }
@@ -66,10 +73,13 @@ export async function ensureGeneralSettings({ memoryRoot, config, saveConfig, lo
       : THEMES.includes(config.theme)
         ? config.theme
         : DEFAULT_GENERAL.theme,
+    alerts: ALERT_STYLES.includes(current.alerts) ? current.alerts : DEFAULT_GENERAL.alerts,
   };
 
   const changed =
-    current.language !== migrated.language || current.theme !== migrated.theme;
+    current.language !== migrated.language ||
+    current.theme !== migrated.theme ||
+    current.alerts !== migrated.alerts;
 
   if (changed) {
     await writeSettings(memoryRoot, { ...settings, general: { ...current, ...migrated } });

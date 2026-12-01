@@ -2,19 +2,6 @@ import { useEffect, useState } from 'react';
 import { api, currentToken } from '../api.js';
 import { CodeBlock, CopyButton, Section } from './ui.jsx';
 
-const TOOLS = [
-  ['memory_index', 'connect.tools.index'],
-  ['memory_list', 'connect.tools.list'],
-  ['memory_read', 'connect.tools.read'],
-  ['memory_search', 'connect.tools.search'],
-  ['memory_log', 'connect.tools.log'],
-  ['memory_inbox_pending', 'connect.tools.pending'],
-  ['memory_read_batch', 'connect.tools.batch'],
-  ['memory_propose', 'connect.tools.propose'],
-  ['project_scan', 'connect.tools.scan'],
-  ['graph_summary', 'connect.tools.graph'],
-];
-
 function ClientCard({
   t,
   id,
@@ -72,7 +59,7 @@ function ClientCard({
   );
 }
 
-export default function Connect({ t, notify, config, online }) {
+export default function Connect({ t, notify, config, online, onHelp }) {
   const port = config?.port ?? 47831;
   const endpoint = `http://127.0.0.1:${port}/mcp`;
   const token = currentToken();
@@ -296,29 +283,15 @@ tool_timeout_sec = 60`}
           code={`claude mcp add --transport http reclastmem ${endpoint} --header "Authorization: Bearer ${token}"`}
         />
 
-        <Section title={t('connect.toolsTitle')}>
-          <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-            {TOOLS.map(([name, key]) => (
-              <div key={name} className="flex items-baseline gap-2 text-[12px]">
-                <code className="font-mono text-[11.5px]" style={{ color: 'var(--accent)' }}>
-                  {name}
-                </code>
-                <span className="muted truncate">{t(key)}</span>
-              </div>
-            ))}
-          </div>
-        </Section>
-
-        <Section title={t('connect.faqTitle')}>
-          <div className="space-y-2 text-[12px]">
-            {['1', '2', '3'].map((index) => (
-              <div key={index}>
-                <p className="font-medium">{t(`connect.q${index}`)}</p>
-                <p className="muted">{t(`connect.a${index}`)}</p>
-              </div>
-            ))}
-          </div>
-        </Section>
+        <Section
+          title={t('connect.helpTitle')}
+          description={t('connect.helpBody')}
+          actions={
+            <button type="button" className="btn" onClick={onHelp}>
+              {t('connect.helpAction')}
+            </button>
+          }
+        />
       </div>
     </div>
   );

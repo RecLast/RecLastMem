@@ -1,7 +1,12 @@
 # Temporary memory. Never backed up.
 inbox/
 proposals/
+_import/
 .distill.lock
+
+# Attachments stay out of git; they are included in the zip export instead.
+tasks/quick/attachments/
+tasks/attachments/
 
 # Temp and OS files
 *.tmp

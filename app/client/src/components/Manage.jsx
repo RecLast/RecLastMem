@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Field, Section } from './ui.jsx';
+import { ColorDot, ColorPicker, Field, Section, confirmAction } from './ui.jsx';
 
-const EMPTY_DEPARTMENT = { id: '', name: '', description: '', whenToUse: '' };
-const EMPTY_PROJECT = { slug: '', name: '', goal: '', codePath: '', departments: [] };
+const EMPTY_DEPARTMENT = { id: '', name: '', description: '', whenToUse: '', color: 'slate' };
+const EMPTY_PROJECT = { slug: '', name: '', goal: '', codePath: '', repo: '', requirements: '', departments: [], color: 'slate' };
 
 export function DepartmentsSection({ t, notify }) {
   const [data, setData] = useState({ active: [], archived: [] });
@@ -64,7 +64,7 @@ export function DepartmentsSection({ t, notify }) {
             projects: item.references.map((project) => project.name).join(', '),
           })
         : t('manage.archiveConfirm', { name: item.name });
-    if (!window.confirm(warning)) {
+    if (!(await confirmAction(warning))) {
       return;
     }
     setBusy(true);
@@ -113,6 +113,7 @@ export function DepartmentsSection({ t, notify }) {
           <div className="space-y-1.5">
             {data.archived.map((item) => (
               <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[12px]" style={{ borderColor: 'var(--border)' }}>
+                <ColorDot color={item.color} />
                 <span className="font-medium">{item.name}</span>
                 <code className="muted font-mono text-[11px]">{item.id}</code>
                 <span className="chip">{t('manage.archivedBadge')}</span>
@@ -131,6 +132,11 @@ export function DepartmentsSection({ t, notify }) {
                 <input className="input" value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
                 <input className="input" value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} />
                 <input className="input sm:col-span-2" value={editing.whenToUse} onChange={(event) => setEditing({ ...editing, whenToUse: event.target.value })} />
+                <ColorPicker
+                  label={t('manage.color')}
+                  value={editing.color ?? 'slate'}
+                  onChange={(color) => setEditing({ ...editing, color })}
+                />
                 <div className="flex gap-2 sm:col-span-2">
                   <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={busy}>
                     {t('common.save')}
@@ -143,7 +149,8 @@ export function DepartmentsSection({ t, notify }) {
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                  <span className="font-medium">{item.name}</span>
+                  <ColorDot color={item.color} />
+                <span className="font-medium">{item.name}</span>
                   <code className="muted font-mono text-[11px]">{item.id}</code>
                   {item.references.length > 0 && (
                     <span className="badge">
@@ -179,6 +186,11 @@ export function DepartmentsSection({ t, notify }) {
           <Field label={t('manage.whenToUse')}>
             <input className="input" value={draft.whenToUse} onChange={(event) => setDraft({ ...draft, whenToUse: event.target.value })} />
           </Field>
+          <ColorPicker
+            label={t('manage.color')}
+            value={draft.color ?? 'slate'}
+            onChange={(color) => setDraft({ ...draft, color })}
+          />
           <div className="sm:col-span-2">
             <button type="button" className="btn" onClick={create} disabled={busy || !draft.id || !draft.name}>
               {t('manage.addDepartment')}
@@ -250,7 +262,7 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
   }
 
   async function archive(item) {
-    if (!window.confirm(t('manage.archiveConfirm', { name: item.name }))) {
+    if (!(await confirmAction(t('manage.archiveConfirm', { name: item.name })))) {
       return;
     }
     setBusy(true);
@@ -339,6 +351,7 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
           <div className="space-y-1.5">
             {data.archived.map((item) => (
               <div key={item.slug} className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[12px]" style={{ borderColor: 'var(--border)' }}>
+                <ColorDot color={item.color} />
                 <span className="font-medium">{item.name}</span>
                 <code className="muted font-mono text-[11px]">{item.slug}</code>
                 <span className="chip">{t('manage.archivedBadge')}</span>
@@ -357,6 +370,13 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
                 <input className="input" value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
                 <input className="input" value={editing.goal} onChange={(event) => setEditing({ ...editing, goal: event.target.value })} />
                 <input className="input font-mono sm:col-span-2" placeholder={t('settings.codePath')} value={editing.codePath ?? ''} onChange={(event) => setEditing({ ...editing, codePath: event.target.value })} />
+                <input className="input font-mono sm:col-span-2" placeholder={t('manage.repo')} value={editing.repo ?? ''} onChange={(event) => setEditing({ ...editing, repo: event.target.value })} />
+                <input className="input sm:col-span-2" placeholder={t('manage.requirements')} value={editing.requirements ?? ''} onChange={(event) => setEditing({ ...editing, requirements: event.target.value })} />
+                <ColorPicker
+                  label={t('manage.color')}
+                  value={editing.color ?? 'slate'}
+                  onChange={(color) => setEditing({ ...editing, color })}
+                />
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
                   {departments.map((department) => (
                     <label key={department.id} className="check">
@@ -386,7 +406,8 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                  <span className="font-medium">{item.name}</span>
+                  <ColorDot color={item.color} />
+                <span className="font-medium">{item.name}</span>
                   <code className="muted font-mono text-[11px]">{item.slug}</code>
                   {item.status === 'paused' && <span className="chip">{t('manage.paused')}</span>}
                   <div className="ml-auto flex gap-1">
@@ -421,7 +442,7 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
           <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
             <input
               className="input font-mono text-[12px]"
-              placeholder="D:\\Projeler\\my-project"
+              placeholder="D:\\Projects\\my-project"
               value={scan.path}
               onChange={(event) => setScan({ ...scan, path: event.target.value })}
               spellCheck={false}
@@ -470,6 +491,17 @@ export function ProjectsSection({ t, notify, settings, onSaveSettings }) {
           <Field label={t('settings.codePath')} hint={t('manage.codePathHint')}>
             <input className="input font-mono" value={draft.codePath} onChange={(event) => setDraft({ ...draft, codePath: event.target.value })} />
           </Field>
+          <Field label={t('manage.repo')} hint={t('manage.repoHint')}>
+            <input className="input font-mono" value={draft.repo} onChange={(event) => setDraft({ ...draft, repo: event.target.value })} />
+          </Field>
+          <Field label={t('manage.requirements')} hint={t('manage.requirementsHint')}>
+            <input className="input" value={draft.requirements} onChange={(event) => setDraft({ ...draft, requirements: event.target.value })} />
+          </Field>
+          <ColorPicker
+            label={t('manage.color')}
+            value={draft.color ?? 'slate'}
+            onChange={(color) => setDraft({ ...draft, color })}
+          />
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             {departments.map((department) => (
               <label key={department.id} className="check">

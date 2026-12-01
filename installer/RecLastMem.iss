@@ -35,12 +35,27 @@ SetupIconFile=..\app\server\assets\tray.ico
 Source: "..\release\RecLastMem\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{group}\RecLastMem"; Filename: "wscript.exe"; Parameters: """{app}\Start-RecLastMem.vbs"""; WorkingDir: "{app}"
+Name: "{group}\RecLastMem"; Filename: "{app}\RecLastMem.exe"; WorkingDir: "{app}"
 Name: "{group}\RecLastMem ayarları (klasör)"; Filename: "{app}"
-Name: "{userstartup}\RecLastMem"; Filename: "wscript.exe"; Parameters: """{app}\Start-RecLastMem.vbs"""; WorkingDir: "{app}"
+Name: "{userstartup}\RecLastMem"; Filename: "{app}\RecLastMem.exe"; Parameters: "--silent"; WorkingDir: "{app}"
 
 [Run]
-Filename: "wscript.exe"; Parameters: """{app}\Start-RecLastMem.vbs"""; Description: "Start RecLastMem now"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\RecLastMem.exe"; Description: "Start RecLastMem now"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-Filename: "{app}\Stop-RecLastMem.bat"; Flags: runhidden; RunOnceId: "StopRecLastMem"
+Filename: "{app}\RecLastMem.exe"; Parameters: "--stop"; Flags: runhidden; RunOnceId: "StopRecLastMem"
+
+[Code]
+// An upgrade must stop the running service before files are replaced.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Launcher: String;
+  ResultCode: Integer;
+begin
+  if CurStep = ssInstall then
+  begin
+    Launcher := ExpandConstant('{app}\RecLastMem.exe');
+    if FileExists(Launcher) then
+      Exec(Launcher, '--stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;

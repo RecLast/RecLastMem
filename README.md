@@ -5,9 +5,9 @@
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-3b82f6?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![MCP](https://img.shields.io/badge/MCP-10%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
+[![MCP](https://img.shields.io/badge/MCP-27%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.1-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -54,12 +54,23 @@ that keeps permanent memory consistent.
 | ✍️ **Safe writes** | Agents write only to `inbox/`; canonical files change only through distillation |
 | ⚖️ **Conflict review** | Contradictions become a three-option card: accept new, keep existing, keep both |
 | 🗂️ **Departments & projects** | "How we work" vs "what we are building"; archive instead of delete |
+| 📊 **Data tables** | CSV, JSON and JSONL stay as files; the dashboard reads and edits them in place |
+| 🗓️ **Tasks & routines** | Dated kanban cards, a calendar, one-time and repeating routines, reminders at 24h / 12h / 30m |
+| ⚡ **Quick notes** | Tickable pages with their own canvas: text, images, containers and connectors; convert a note into a card or routine after a confirmation |
+| 🧩 **Today** | Up to three panels — compact Kanban columns, a real calendar month grid or the routine list — in the order you want |
+| 🤖 **Agent manager** | Detects Claude Code, Codex, Antigravity, OpenCode and Cursor, orders them, opens each vendor's own sign-in and shows the MCP status |
+| 🔒 **Routine safety** | Daily distillation unlocks with an agent; weekly distillation and backup also need GitHub. Both start off and stay disabled until enabled |
+| 🧾 **Backups** | Local distillation commits with their patches, plus the GitHub branch state (ahead, behind, uncommitted files) |
+| 🗺️ **Map** | Memory wikilinks and Graphify snapshots in one graph, with pan, zoom, fit and clickable labels |
+| 📥 **Import** | Stage another agent's folder, quarantine secrets, and let your agent propose where it belongs |
+| 💾 **Backup & transfer** | Export or restore the whole memory as a zip, with a safety backup and conflict quarantine |
+| 🔔 **Notifications** | Routine and due-task reminders in the dashboard and the Windows tray, with quiet hours |
 | 🔎 **Small context** | `memory_index` + `manifest.json` instead of reading the whole vault |
-| 🖥️ **Dashboard** | Tree, preview-first editor, distillation queue, settings, health, code maps |
+| 🖥️ **Dashboard** | Today, tree, preview editor, distillation queue, data, board, calendar, quick notes, import, map, agents, backups, settings, health, code maps |
 | 🔌 **MCP everywhere** | OpenCode, Cursor, Antigravity, Codex, Claude Code; HTTP or stdio |
 | 🔐 **Local only** | Listens on `127.0.0.1`, Host/Origin guard, per-machine API token |
-| 🧾 **Private backup** | Commit and push distilled memory only; private-repo check before push |
-| 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, single-file EXE |
+| 🧾 **Private backup** | Fine-grained GitHub token, private-only memory repo, safe clone and push, and a copyable clone command for project repos — the app never clones, pulls or pushes them |
+| 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, packaged Windows build |
 | ⬆️ **Update check** | Dashboard notices a newer GitHub Release and links to it; no silent replacement |
 | 🌍 **EN / TR** | English default, Turkish available; rules stay in English for token efficiency |
 | 🕸️ **Optional code maps** | Graphify snapshots per project, restored when a project moves |
@@ -70,25 +81,29 @@ that keeps permanent memory consistent.
 
 ```
 Agent (OpenCode / Cursor / Antigravity / Codex / Claude Code)
-   │  MCP tools: memory_log, memory_propose, memory_index …
+   │  MCP tools: memory_log, data_query, import_read_manifest …
    ▼
-RecLastMem service  ── dashboard ── scheduler ── git backup
+RecLastMem service  ── dashboard ── scheduler ── notifications ── git backup
    │
    ▼
 ~/.reclastmem  (private, local)
    ├─ inbox/      today's notes        → deleted after distillation
    ├─ proposals/  distilled changes    → applied or rejected
-   ├─ system/     rules, schema, index
+   ├─ system/     rules, schema, index, routines
    ├─ departments software, design, …  ("how we work")
-   └─ projects/   decisions, bugs, tasks, code map ("what we build")
+   ├─ projects/   decisions, bugs, tasks, code map ("what we build")
+   ├─ data/       CSV, JSON and JSONL datasets, kept as files
+   ├─ tasks/      kanban board and quick notes (tasks/quick/)
+   └─ _import/    staging from another agent (git-ignored)
 ```
 
-1. **Log** — an agent appends a note to `inbox/YYYY-MM-DD.md`.
+1. **Log** — an agent appends a note to `inbox/YYYY-MM-DD.md`, or opens a dated card.
 2. **Freeze** — distillation moves the day into a batch.
 3. **Propose** — an agent reads the batch and writes proposals; canonical files are untouched.
 4. **Review** — you approve changes; conflicts are explicit questions.
 5. **Apply** — accepted changes are written, the manifest is rebuilt, the batch is deleted.
-6. **Back up** — distilled memory is committed and pushed to your private repository.
+6. **Import** — another agent's folder is copied to `_import/`, scanned for secrets, then distilled the same way.
+7. **Back up** — distilled memory is committed and pushed to your private repository.
 
 ---
 
@@ -100,10 +115,10 @@ RecLastMem service  ── dashboard ── scheduler ── git backup
 | Server | ⚡ **Fastify 5** + Node built-ins |
 | MCP | 🔌 `@modelcontextprotocol/sdk` — Streamable HTTP, stateless |
 | Dashboard | ⚛️ **React 19**, 🛠️ **Vite 8**, 🎨 **Tailwind CSS 4** |
-| Storage | 📄 **Markdown + Git** — no database |
+| Storage | 📄 **Markdown + Git + CSV/JSON files** — no database |
 | Secrets | 🔐 **Windows DPAPI** (`%APPDATA%\RecLastMem\secrets.json`) |
 | Code maps | 🕸️ **Graphify** (optional, Python + uv) |
-| Packaging | 📦 **Node SEA** single executable + PowerShell tray |
+| Packaging | 📦 **Node SEA** service + windowless C# launcher and branded C# tray |
 
 ---
 
@@ -116,9 +131,13 @@ RecLastMem service  ── dashboard ── scheduler ── git backup
 │                 distill-protocol.md, conflict-policy.md
 ├─ departments/   <id>/_base.md
 ├─ projects/      <slug>/index.md, decisions.md, bugs.md, tasks.md, graphify/
+├─ data/          <id>/dataset.json + data.csv | data.json | data.jsonl
+├─ tasks/         board.json, quick/notes.json, quick/attachments/ (git-ignored images)
+├─ system/        routines.json (repeating routines)
 ├─ inbox/         YYYY-MM-DD.md  (git-ignored, deleted after distillation)
-├─ proposals/     <batch>.json   (git-ignored)
-└─ _archived/     archived departments and projects
+├─ proposals/     <batch>.json, data/  (git-ignored)
+├─ _import/       staged imports from another agent (git-ignored)
+└─ _archived/     archived departments, projects and imports
 ```
 
 | Rule | Behaviour |
@@ -126,7 +145,7 @@ RecLastMem service  ── dashboard ── scheduler ── git backup
 | Single owner | A fact lives in exactly one file; others link to it |
 | Priority | Project rule > department rule > global rule |
 | Identity | No IDs: file path + heading anchor, plus an `updated` date |
-| Size | 200-line soft limit per canonical file |
+| Size | No hard limit; distillation suggests a split around 300 lines |
 | Archive | "Delete" moves to `_archived/`, never removes content |
 | Distillation | Never writes into archived files |
 
@@ -182,16 +201,103 @@ Verify with the agent: **“call memory_index”** — it should return the memo
 | `memory_list` | List canonical files from the manifest. |
 | `memory_read` | Read one canonical file. |
 | `memory_search` | Text search, up to 20 results. |
-| `memory_log` | Append a note to today's inbox. The only agent write path. |
+| `memory_log` | Append a note to today's inbox; `kind=task`/`done` also updates the board. The only agent write path. |
 | `memory_inbox_pending` | Daily notes, batches and proposals waiting. |
 | `memory_read_batch` | Read one distillation batch. |
 | `memory_propose` | Write distillation proposals; never touches canonical files. |
+| `import_list` | List folders staged from another agent under `_import/`. |
+| `import_read_manifest` | Read the file list of one staged import. |
+| `data_list` | List CSV/JSON/JSONL datasets under `data/`. |
+| `data_schema` | Columns, row count and sample rows for one dataset. |
+| `data_query` | Read rows with simple AND filters (limit 200). |
+| `data_propose` | Write a pending dataset change; applied only after approval. |
 | `project_scan` | Register a workspace folder and build its first code map. |
+| `project_info` | Project list with repository and whether the folder exists; never clones or modifies it. |
 | `graph_summary` | Stored Graphify report for a project. |
+| `board_add` | Add a card with an optional start date, due date, time, priority and project. |
+| `board_list` | List cards, filtered by status, project or department. |
+| `board_update` | Update or complete a card by id or unique title match. |
+| `routine_add` | Add a daily, weekly, monthly or one-time routine. |
+| `routine_list` | List active routines. |
+| `routine_update` | Update a routine's title, note, schedule or notification settings. |
+| `calendar_list` | Card and routine occurrences between two dates. |
+| `quick_note_add` | Capture a dated-free note, optionally with a base64 screenshot. |
+| `quick_note_list` | List recent quick notes. |
+| `project_relocate` | Point an existing project at a new local folder after it moved. |
+
+Twenty-seven tools in total. Board, routine, calendar and quick-note tools edit
+the working list, not canonical memory. Data and import tools stay read-only
+for canonical memory: the agent proposes, you approve in the dashboard.
 
 `project_scan` derives the slug, name, goal, stack (Node, TypeScript, PHP, Python,
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
+
+### What's new in 1.0.1
+
+**Memory and distillation**
+
+- **Scheduled distillation runs an agent.** The daily routine freezes the inbox,
+  asks the ordered agent for proposals (three attempts, ten minutes), then
+  applies only sourced appends and creates. Rewrites, conflicts and unsourced
+  changes wait for approval.
+- **Weekly distillation and backup.** The weekly routine settles the same way and
+  then uploads the result to your private memory repository.
+- **Write once.** `memory_log` and distillation skip facts that already exist;
+  new details are appended to the existing section instead of opening a duplicate.
+- **Working-list traces.** Cards, routines and quick notes leave a one-line trace
+  in the inbox (`[board]`, `[routine]`, `[note]`); distillation skips them.
+- **No hard line limit.** Canonical memory files may grow; distillation suggests
+  a split around 300 lines.
+
+**Today, board and calendar**
+
+- **Today panels.** Choose up to three of Kanban, Calendar and Todo; the same
+  component drives Dashboard → Today and Board → Today, so they cannot drift.
+- **Kanban columns.** Todo, Doing and Done with ticks, due dates and project or
+  department chips.
+- **Calendar month grid.** Weekly, monthly and one-time routines appear on their
+  days, ranges are drawn as continuous bars, and a day opens as a popout.
+- **Converting asks first.** Turning a quick note into a card or routine shows a
+  confirmation dialog; save stays the primary action.
+
+**Quick notes and canvas**
+
+- **Tickable pages.** A quick note is a page with its own canvas; tick it when
+  done and archive it when finished.
+- **Canvas.** Dot grid, pan and zoom, text, images, rectangles and ellipses.
+- **Containers.** Moving a container moves its children; drop an item inside or
+  outside to attach or detach it; add text and images from the container itself.
+- **In-place editing.** Double-click a text to edit it on the canvas.
+- **Connectors.** Pick the arrow tool, click the first item — the line follows the
+  pointer and snaps to the nearest edge — then click the second item. Select a
+  connector and press Delete (or the toolbar button) to remove it.
+
+**Map and projects**
+
+- **Map.** Memory wikilinks and project Graphify snapshots in one graph with pan,
+  zoom and fit; labels are clickable and dragging never selects text.
+- **Project memory.** Projects remember their repository and setup requirements;
+  code paths stay in machine config. `project_relocate` fixes a moved folder.
+
+**Agents and GitHub**
+
+- **Agent manager.** Five clients are detected, ordered and listed with their
+  vendor sign-in; scheduled distillation moves to the next signed-in agent.
+- **Routine locks.** Daily distillation requires a signed-in agent; weekly
+  distillation and backup also require GitHub. Both are off by default, stay
+  locked until the prerequisite is met, and the backend enforces the same rule.
+- **GitHub.** Fine-grained token, private-only memory repository, a clone that
+  never overwrites local work, and a Backups tab with local commits, patches and
+  branch state.
+
+**Interface and quality**
+
+- **English and Turkish** for every screen; code, folders and files stay English.
+- **Responsive layout** down to 600 px, visible 16 px icons, explicit button
+  styles and consistent empty states.
+- **27 MCP tools**, 275 unit and integration tests, an end-to-end walkthrough,
+  lint and a standalone Windows build.
 
 ---
 
@@ -225,7 +331,11 @@ Dashboard: `http://127.0.0.1:47831`
 2. **Settings → Projects** — add a project, or use **Scan an existing project** and point at a folder.
 3. **Connect** — copy your client configuration and restart that client.
 4. Ask the agent to `memory_log` a note, then open **Distill**, start it, review and apply.
-5. Optional: add your private memory repository in **Settings → GitHub** and press **Upload to GitHub**.
+5. Optional: upload a CSV/JSON file in **Data**; add a task or routine in **Board**; use **Calendar** for a date view.
+6. Optional: capture a screenshot or idea in **Board → Quick notes** and convert it to a card or routine.
+7. Optional: bring in another agent's folder from **Import**; review the staged files and paste the agent prompt.
+8. Optional: add your private memory repository in **Settings → GitHub** and press **Upload to GitHub**.
+9. Optional: **Settings → Backup and transfer** exports or restores the whole memory as a zip, and **Today** on the dashboard can show Kanban, Calendar or Todo panels.
 
 ---
 
@@ -240,13 +350,16 @@ npm run build:exe      # → release/RecLastMem
 
 | File | Purpose |
 |------|---------|
-| `RecLastMem.exe` | Service with the server bundled (Node SEA) |
-| `Start-RecLastMem.vbs` | Windowless start (recommended) |
-| `Stop-RecLastMem.bat` | Stops the service and clears the lock |
+| `RecLastMem.exe` | Windowless launcher; starts the service and opens the dashboard |
+| `RecLastMem.Service.exe` | Service with the server bundled (Node SEA); run directly for logs |
+| `RecLastMem.Tray.exe` | Branded tray icon and menu |
 | `base/`, `app/client/dist/` | Memory template and dashboard assets |
 
-The tray icon shows the service is alive. Double-click opens the dashboard; the menu
-opens the memory folder or stops the service. The tray exits when the service stops.
+Double-click `RecLastMem.exe` for the normal windowless start. The tray icon shows the
+service is alive; a left click opens the dashboard, the menu opens the memory folder,
+turns notifications on or off, or stops the service. Routine and due-task balloons use
+the RecLastMem name. The tray exits when the service stops. To stop it from a script or
+an uninstaller, run `RecLastMem.exe --stop`.
 
 ```powershell
 # Start with Windows (packaged app)
@@ -257,8 +370,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.0.0-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.0.0.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.0.1-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.0.1.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
 The dashboard checks GitHub Releases every six hours and shows an **Update available**
 card with a link to the release page. It never replaces files silently: downloading and
@@ -267,8 +380,8 @@ installing stays a user action (no code signing yet).
 Publishing a release:
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -283,7 +396,7 @@ and attaches the zip plus checksums to the GitHub Release.
 | `config.example.json` | repository | ✅ | Template, no secrets |
 | `config.json` | `%APPDATA%\RecLastMem\` | ❌ | Port, memory path, autostart, project paths |
 | `settings.example.json` | memory repo (`system/`) | ✅ | Template for memory behaviour |
-| `settings.json` | memory repo (`system/`) | ✅ | Language, theme, routines, limits, Git backup |
+| `settings.json` | memory repo (`system/`) | ✅ | Language, theme, alert style, routines, dashboard panels, limits, Git backup, notifications |
 | `secrets.example.json` | repository | ✅ | Empty template |
 | `secrets.json` | `%APPDATA%\RecLastMem\` | ❌ | DPAPI-encrypted secrets (API token, GitHub, LLM keys) |
 
@@ -306,6 +419,9 @@ proposals are git-ignored and never uploaded.
 | Secrets | Rejected on every write path (passwords, API keys, IBAN, card/ID, addresses) |
 | Path safety | All paths normalised inside the memory root |
 | Backup | Private-repo check, secret scan and divergence check before push; no force push |
+| Zip import | Manifest and SHA-256 checks, zip-slip guard, size limits, automatic pre-import backup |
+| Staged imports | Copied to `_import/`, scanned for secrets, quarantined files hidden from agents; git-ignored |
+| Data edits | Every write keeps the last five `.bak` copies; a locked Excel file is reported, never overwritten |
 
 The dashboard token is injected into `index.html` as a meta tag; `/api/session` never returns it.
 
@@ -341,6 +457,12 @@ The dashboard token is injected into `index.html` as a meta tag; `/api/session` 
 | Push refused: visibility | Memory repo is not private, or `gh auth login` is missing |
 | Push refused: diverged | Pull first; force push is intentionally disabled |
 | Graphify unavailable | `uv tool install graphifyy`; the rest keeps working |
+| Data file cannot be saved | Close Excel or the editor holding the file; the dashboard reports the lock |
+| Reminders do not fire | Check Settings → Notifications: master switch, the 24h/12h/30m types, and the routine's own Notify switch |
+| Quick-note image is rejected | Only PNG, JPEG, WEBP and GIF up to 5 MB; SVG is refused for safety |
+| Automatic backup warning | Turn on a GitHub repository in Settings before enabling automatic upload |
+| No notifications | Check Settings → Notifications, the master switch and quiet hours; the tray menu can also turn them off |
+| Imported file is missing | It may be quarantined; open Import and review the secret warning before using it |
 | Obsidian button does nothing | Obsidian is not installed; Windows asks which app to use |
 
 ---
@@ -378,11 +500,11 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: November 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.0
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.1
 </p>
 
 <p align="center">
-  🟢 Node 20+ &nbsp;·&nbsp; ⚡ Fastify 5 &nbsp;·&nbsp; ⚛️ React 19 &nbsp;·&nbsp; 🔌 MCP 10 tools
+  🟢 Node 20+ &nbsp;·&nbsp; ⚡ Fastify 5 &nbsp;·&nbsp; ⚛️ React 19 &nbsp;·&nbsp; 🔌 MCP 27 tools
 </p>
 
 <p align="center">

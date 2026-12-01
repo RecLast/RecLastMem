@@ -1,27 +1,92 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, loadSession } from './api.js';
+import Board from './components/Board.jsx';
 import Connect from './components/Connect.jsx';
 import Dashboard from './components/Dashboard.jsx';
+import Data from './components/Data.jsx';
+import { Dialog } from './components/Dialog.jsx';
 import Distill from './components/Distill.jsx';
+import Import from './components/Import.jsx';
 import Editor from './components/Editor.jsx';
 import Graphify from './components/Graphify.jsx';
 import Health from './components/Health.jsx';
+import Help from './components/Help.jsx';
+import Backups from './components/Backups.jsx';
+import MapView from './components/Map.jsx';
 import Settings from './components/Settings.jsx';
 import Tree from './components/Tree.jsx';
-import { EmptyState, Icon, IconButton } from './components/ui.jsx';
+import { EmptyState, Icon, IconButton, QuickMenu, confirmAction } from './components/ui.jsx';
 import { translator } from './i18n.js';
 
-const TABS = ['dashboard', 'memory', 'inbox', 'distill', 'graphify', 'connect', 'health'];
+const TABS = [
+  'dashboard',
+  'memory',
+  'inbox',
+  'distill',
+  'data',
+  'board',
+  'map',
+  'import',
+  'graphify',
+  'connect',
+  'health',
+  'help',
+  'backups',
+];
+
+function quietNow(config) {
+  const quiet = config?.quietHours;
+  if (!quiet?.enabled) {
+    return false;
+  }
+  const toMinutes = (value) => {
+    const [hours, minutes] = String(value ?? '00:00').split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  const now = new Date();
+  const current = now.getHours() * 60 + now.getMinutes();
+  const from = toMinutes(quiet.from ?? '23:00');
+  const to = toMinutes(quiet.to ?? '08:00');
+  return from <= to ? current >= from && current < to : current >= from || current < to;
+}
+
+function playTone() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) {
+      return;
+    }
+    const context = new Ctx();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.25);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.3);
+  } catch {
+    // Audio is best-effort; the notification still appears.
+  }
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [tab, setTab] = useState('dashboard');
+  const [settingsTab, setSettingsTab] = useState('general');
   const [lang, setLang] = useState(localStorage.getItem('reclastmem.lang') ?? 'en');
   const [theme, setTheme] = useState(localStorage.getItem('reclastmem.theme') ?? 'dark');
   const [tree, setTree] = useState([]);
   const [file, setFile] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState(null);
+  const [alertBox, setAlertBox] = useState(null);
+  const [confirmBox, setConfirmBox] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
   const [git, setGit] = useState(null);
   const [diff, setDiff] = useState(null);
   const [online, setOnline] = useState(true);
@@ -29,17 +94,35 @@ export default function App() {
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('reclastmem.sidebar') === 'collapsed',
+  );
   const toastTimer = useRef(null);
+  const lastUnread = useRef(0);
 
   const t = useMemo(() => translator(lang), [lang]);
 
-  const notify = useCallback((message, kind = 'info') => {
-    setToast({ message, kind });
-    if (toastTimer.current) {
-      clearTimeout(toastTimer.current);
-    }
-    toastTimer.current = setTimeout(() => setToast(null), 4500);
-  }, []);
+  const notify = useCallback(
+    (message, kind = 'info') => {
+      // A stopped service is already shown by the header badge; do not stack a
+      // "Failed to fetch" popup on top of it.
+      if (kind === 'error' && /failed to fetch|networkerror|load failed/i.test(String(message))) {
+        setOnline(false);
+        return;
+      }
+      const popup = session?.settings?.general?.alerts !== 'toast';
+      if ((kind === 'error' || kind === 'warn') && popup) {
+        setAlertBox({ message, severity: kind });
+        return;
+      }
+      setToast({ message, kind });
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+      toastTimer.current = setTimeout(() => setToast(null), 4500);
+    },
+    [session],
+  );
 
   // Theme and language are stored on the server. localStorage is only a paint
   // cache so the correct theme shows before /api/session resolves.
@@ -75,6 +158,19 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  useEffect(() => {
+    window.reclastmemConfirm = (message, options = {}) =>
+      new Promise((resolve) => setConfirmBox({ message, ...options, resolve }));
+    return () => {
+      delete window.reclastmemConfirm;
+    };
+  }, []);
+
+  function resolveConfirm(value) {
+    confirmBox?.resolve(value);
+    setConfirmBox(null);
+  }
 
   useEffect(() => {
     loadSession()
@@ -124,9 +220,74 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!session) {
+      return undefined;
+    }
+    let active = true;
+
+    async function loadNotifications() {
+      try {
+        const data = await api.notifications();
+        if (!active) {
+          return;
+        }
+        setNotifications(data.notifications ?? []);
+        setUnread(data.unread ?? 0);
+        const config = session.settings?.notifications ?? {};
+        if (data.unread > lastUnread.current && config.enabled !== false) {
+          const first = (data.notifications ?? []).find((item) => !item.readAt);
+          if (first && config.uiToast !== false && !quietNow(config)) {
+            notify(t(first.titleKey, first.params), 'info');
+          }
+          if (config.sound !== false && !quietNow(config)) {
+            playTone();
+          }
+        }
+        lastUnread.current = data.unread ?? 0;
+      } catch {
+        // The next poll retries.
+      }
+    }
+
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [session, notify, t]);
+
+  async function openNotification(item) {
+    if (!item.readAt) {
+      try {
+        await api.readNotification(item.id);
+        setNotifications((current) =>
+          current.map((entry) =>
+            entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry,
+          ),
+        );
+        setUnread((value) => Math.max(0, value - 1));
+      } catch (error) {
+        notify(error.message, 'error');
+      }
+    }
+  }
+
+  async function markAllNotifications() {
+    try {
+      await api.readAllNotifications();
+      const stamp = new Date().toISOString();
+      setNotifications((current) => current.map((entry) => ({ ...entry, readAt: entry.readAt ?? stamp })));
+      setUnread(0);
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  }
+
   const openFile = useCallback(
     async (path) => {
-      if (dirty && file && !window.confirm(t('editor.unsaved'))) {
+      if (dirty && file && !(await confirmAction(t('editor.unsaved')))) {
         return;
       }
       try {
@@ -151,7 +312,7 @@ export default function App() {
     try {
       const result = await api.saveFile(file.path, file.content, file.mtimeMs);
       if (result.conflict) {
-        if (window.confirm(t('editor.reloadConfirm'))) {
+        if (await confirmAction(t('editor.reloadConfirm'))) {
           setFile({ path: file.path, content: result.content, mtimeMs: result.mtimeMs });
           setDirty(false);
         }
@@ -195,7 +356,24 @@ export default function App() {
   async function push() {
     setBusy(true);
     try {
-      const result = await api.gitPush();
+      let result;
+      try {
+        result = await api.gitPush();
+      } catch (error) {
+        if (error.code !== 'destructive-push') {
+          throw error;
+        }
+        // A shrink is never silent: show what is removed and ask once.
+        const proceed = await confirmAction(t('common.pushDestructive', { message: error.message }), {
+          title: t('common.pushDestructiveTitle'),
+          confirmLabel: t('common.push'),
+          danger: true,
+        });
+        if (!proceed) {
+          return;
+        }
+        result = await api.gitPush(true);
+      }
       notify(result.pushed ? t('common.push') : `${t('common.push')}: ${t('common.upToDate')}`, 'ok');
       await refreshGit();
     } catch (error) {
@@ -248,14 +426,27 @@ export default function App() {
           className="flex h-[50px] items-center gap-2 border-b px-3 sm:gap-3 sm:px-4"
           style={{ borderColor: 'var(--border)' }}
         >
-          <button
-            type="button"
-            className="icon-btn shrink-0 md:hidden"
-            onClick={() => setSidebar((value) => !value)}
-            aria-label={t('tree.filesToggle')}
-          >
-            <Icon name="menu" />
-          </button>
+          <span className="md:hidden">
+            <IconButton
+              icon="menu"
+              label={sidebar ? t('tree.filesClose') : t('tree.filesOpen')}
+              onClick={() => setSidebar((value) => !value)}
+              className="shrink-0"
+            />
+          </span>
+
+          <span className="hidden md:inline-flex">
+            <IconButton
+              icon="panelleft"
+              label={sidebarCollapsed ? t('tree.expand') : t('tree.collapse')}
+              onClick={() => {
+                const next = !sidebarCollapsed;
+                setSidebarCollapsed(next);
+                localStorage.setItem('reclastmem.sidebar', next ? 'collapsed' : 'open');
+              }}
+              className="shrink-0"
+            />
+          </span>
 
           <button
             type="button"
@@ -282,22 +473,39 @@ export default function App() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <span className="badge">{changeCount} {t('common.changes')}</span>
-            <button
-              type="button"
-              className="btn hidden sm:inline-flex"
-              onClick={showDiff}
-              disabled={changeCount === 0}
-            >
-              {t('common.diff')}
-            </button>
-            <button
-              type="button"
-              className="btn hidden sm:inline-flex"
-              onClick={push}
-              disabled={busy || changeCount === 0}
-            >
-              {t('common.push')}
-            </button>
+            <span className="hidden items-center gap-1.5 sm:inline-flex">
+              <button
+                type="button"
+                className="btn"
+                onClick={showDiff}
+                disabled={changeCount === 0}
+              >
+                {t('common.diff')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={push}
+                disabled={busy || changeCount === 0}
+              >
+                {t('common.push')}
+              </button>
+            </span>
+            <span className="relative inline-flex">
+              <IconButton
+                icon="bell"
+                label={t('notifications.title')}
+                onClick={() => setShowNotifications((value) => !value)}
+              />
+              {unread > 0 && (
+                <span
+                  className="absolute -right-1 -top-1 min-w-[15px] rounded-full px-1 text-center text-[9px] font-semibold leading-[15px]"
+                  style={{ background: 'var(--danger)', color: '#fff' }}
+                >
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
+            </span>
             <IconButton
               icon={theme === 'dark' ? 'sun' : 'moon'}
               label={theme === 'dark' ? t('settings.light') : t('settings.dark')}
@@ -321,14 +529,29 @@ export default function App() {
           </div>
         </div>
 
-        <div className="border-b px-2 sm:px-3" style={{ borderColor: 'var(--border)' }}>
-          {nav}
+        <div
+          className="flex items-center gap-2 border-b px-2 sm:px-3"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="min-w-0 flex-1">{nav}</div>
+          <div className="ml-auto shrink-0">
+            <QuickMenu
+              t={t}
+              onOpenFolder={() => api.openFolder('memory')}
+              onConnect={() => setTab('connect')}
+              onDistill={() => setTab('distill')}
+              onSettings={() => setTab('settings')}
+            />
+          </div>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <aside
-          className={`${sidebar ? 'flex' : 'hidden'} min-h-0 w-full min-w-0 shrink-0 flex-col overflow-x-hidden border-b md:flex md:w-[248px] md:border-b-0 md:border-r`}
+          id="file-tree"
+          className={`${sidebar ? 'flex' : 'hidden'} ${
+            sidebarCollapsed ? 'md:hidden' : 'md:flex'
+          } min-h-0 w-full min-w-0 shrink-0 flex-col overflow-x-hidden border-b md:w-[248px] md:border-b-0 md:border-r`}
           style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
         >
           <form onSubmit={runSearch} className="flex gap-2 p-3">
@@ -393,16 +616,36 @@ export default function App() {
                     online={online}
                     git={git}
                     onNavigate={setTab}
-                    onOpenFolder={() => api.openFolder('memory')}
                   />
                 )}
                 {tab === 'inbox' && <Inbox t={t} notify={notify} onOpen={openFile} />}
                 {tab === 'distill' && <Distill t={t} notify={notify} onApplied={refreshGit} />}
+                {tab === 'data' && <Data t={t} notify={notify} />}
+                {tab === 'board' && (
+          <Board
+            t={t}
+            notify={notify}
+            onOpenSettings={() => {
+              setSettingsTab('routines');
+              setTab('settings');
+            }}
+          />
+        )}
+        {tab === 'map' && <MapView t={t} notify={notify} />}
+                {tab === 'import' && <Import t={t} notify={notify} />}
                 {tab === 'graphify' && <Graphify t={t} notify={notify} />}
                 {tab === 'connect' && (
-                  <Connect t={t} notify={notify} config={session.config} online={online} />
+                  <Connect
+                    t={t}
+                    notify={notify}
+                    config={session.config}
+                    online={online}
+                    onHelp={() => setTab('help')}
+                  />
                 )}
                 {tab === 'health' && <Health t={t} notify={notify} />}
+                {tab === 'help' && <Help t={t} />}
+        {tab === 'backups' && <Backups t={t} notify={notify} />}
                 {tab === 'settings' && (
                   <Settings
                     t={t}
@@ -413,6 +656,7 @@ export default function App() {
                     onSaved={(next) => setSession({ ...session, settings: next })}
                     onTheme={applyTheme}
                     onLanguage={applyLanguage}
+                    initialTab={settingsTab}
                   />
                 )}
               </div>
@@ -420,6 +664,107 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {showNotifications && (
+        <div className="fixed inset-0 z-30" onClick={() => setShowNotifications(false)}>
+          <div
+            className="absolute right-3 top-[104px] w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border shadow-xl"
+            style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--border)' }}>
+              <strong className="text-[12.5px]">{t('notifications.title')}</strong>
+              <span className="muted text-[11px]">{unread}</span>
+              <button
+                type="button"
+                className="btn btn-ghost ml-auto h-6 text-[11px]"
+                onClick={() => setShowNotifications(false)}
+              >
+                {t('common.close')}
+              </button>
+            </div>
+            <div className="max-h-[360px] overflow-y-auto">
+              {notifications.length === 0 && (
+                <p className="muted p-4 text-[12px]">{t('notifications.empty')}</p>
+              )}
+              {notifications.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="block w-full border-b px-3 py-2 text-left last:border-0 hover:bg-[var(--panel-2)]"
+                  style={{ borderColor: 'var(--border)' }}
+                  onClick={() => openNotification(item)}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ background: item.readAt ? 'var(--border-strong)' : 'var(--accent)' }}
+                    />
+                    <span className="text-[12px] font-medium">{t(item.titleKey, item.params)}</span>
+                    <span className="muted ml-auto text-[10px]">
+                      {new Date(item.createdAt).toLocaleTimeString()}
+                    </span>
+                  </div>
+                  <p className="muted mt-0.5 pl-3.5 text-[11px]">{t(item.bodyKey, item.params)}</p>
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1 border-t px-2 py-1.5" style={{ borderColor: 'var(--border)' }}>
+              <button type="button" className="btn btn-ghost h-7 text-[11px]" onClick={markAllNotifications}>
+                {t('notifications.markAll')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost ml-auto h-7 text-[11px]"
+                onClick={() => {
+                  setShowNotifications(false);
+                  setTab('settings');
+                }}
+              >
+                {t('notifications.openSettings')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Dialog
+        open={Boolean(confirmBox)}
+        title={confirmBox?.title ?? t('alert.confirm')}
+        severity={confirmBox?.severity ?? 'warn'}
+        onClose={() => resolveConfirm(false)}
+        actions={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => resolveConfirm(false)}>
+              {t('alert.cancel')}
+            </button>
+            <button
+              type="button"
+              className={confirmBox?.danger ? 'btn btn-danger' : 'btn btn-primary'}
+              onClick={() => resolveConfirm(true)}
+            >
+              {confirmBox?.confirmLabel ?? t('alert.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-[12px] leading-relaxed">{confirmBox?.message}</p>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(alertBox)}
+        title={alertBox?.severity === 'error' ? t('alert.errorTitle') : t('alert.warnTitle')}
+        severity={alertBox?.severity ?? 'info'}
+        role="alertdialog"
+        onClose={() => setAlertBox(null)}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setAlertBox(null)}>
+            {t('alert.ok')}
+          </button>
+        }
+      >
+        <p className="text-[12px] leading-relaxed">{alertBox?.message}</p>
+      </Dialog>
 
       {toast && (
         <button

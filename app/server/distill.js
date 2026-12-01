@@ -25,6 +25,30 @@ export class DistillError extends Error {
 
 const BATCH_FILE = /^(\d{4}-\d{2}-\d{2})-(\d{3})\.md$/;
 
+/** True when every meaningful line of `block` already exists as a line. */
+function sameText(haystack, block) {
+  const normalise = (value) =>
+    String(value ?? '')
+      .toLowerCase()
+      .replace(/^[-*]\s+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const existing = new Set(
+    String(haystack ?? '')
+      .split(/\r?\n/)
+      .map(normalise),
+  );
+  const lines = String(block ?? '')
+    .split(/\r?\n/)
+    .map(normalise)
+    .filter((line) => line.length >= 8);
+  if (lines.length === 0) {
+    return false;
+  }
+  return lines.every((line) => existing.has(line));
+}
+
+
 function localDate(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -173,7 +197,7 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
      * decisions maps a change index to: apply | accept_new | keep_existing | both | skip.
      * Conflicts and, in ask-all mode, plain changes without a decision stay pending.
      */
-    async apply({ batch, decisions = {} }) {
+    async apply({ batch, decisions = {}, safeOnly = false }) {
       return withLock(async () => {
         const proposalPath = `proposals/${batch}.json`;
         const raw = await readIfExists(path.join(memoryRoot, proposalPath));
@@ -207,6 +231,18 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           if (decision === 'skip' || decision === 'keep_existing') {
             skipped.push({ index, target: change.target });
             continue;
+          }
+          // Automatic runs are conservative: a section rewrite or a change
+          // without a source waits for the user (plan P11).
+          if (safeOnly && !decision) {
+            if (change.action === 'replace_section') {
+              pending.push({ index, reason: 'replace-needs-confirmation', target: change.target });
+              continue;
+            }
+            if (!Array.isArray(change.sources) || change.sources.length === 0) {
+              pending.push({ index, reason: 'missing-source', target: change.target });
+              continue;
+            }
           }
 
           const effective =
@@ -260,6 +296,20 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           }
           if (!findSectionRange(splitLines(current), item.change.anchor)) {
             throw new DistillError(`${key}: anchor not found: ${item.change.anchor}`, 'anchor-not-found');
+          }
+        }
+
+        // Duplicate guard: never append text the file already contains. This is
+        // the second half of the "write once" rule (plan 1.9).
+        for (const item of [...plan]) {
+          const current = cache.get(item.change.target);
+          if (
+            item.change.action === 'append' &&
+            current !== null &&
+            sameText(current, item.change.content)
+          ) {
+            plan.splice(plan.indexOf(item), 1);
+            skipped.push({ index: item.index, target: item.change.target, reason: 'duplicate' });
           }
         }
 

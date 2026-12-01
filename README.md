@@ -7,7 +7,7 @@
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-28%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0.3-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.4-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -234,6 +234,15 @@ for canonical memory: the agent proposes, you approve in the dashboard.
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
 
+### What's new in 1.0.4
+
+- **Complete system reset.** RESET now refreshes `AGENTS.md` and `CLAUDE.md`
+  too, backing up the old copies first.
+- **No manual close during update.** The installer no longer shows Inno's
+  close-applications page; its install step stops the service and tray with
+  `RecLastMem.exe --stop`. Cancelling keeps the app running, and the dashboard
+  tab can stay open.
+
 ### What's new in 1.0.3
 
 - **Today over MCP.** The new `board_today` tool returns due and overdue cards
@@ -405,8 +414,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.0.3-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.0.3.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.0.4-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.0.4.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
 The dashboard checks GitHub Releases every six hours (cached) and **Settings → Updates**
 has **Check now**. When a newer release exists, **Download and install** fetches the
@@ -418,8 +427,8 @@ code-signed yet, so SmartScreen may warn.
 Publishing a release:
 
 ```powershell
-git tag v1.0.3
-git push origin v1.0.3
+git tag v1.0.4
+git push origin v1.0.4
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -541,7 +550,7 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.3
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.4
 </p>
 
 <p align="center">

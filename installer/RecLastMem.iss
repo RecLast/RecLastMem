@@ -20,6 +20,9 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\RecLastMem
 DefaultGroupName=RecLastMem
 DisableProgramGroupPage=yes
+; The installer stops the service itself in CurStepChanged. Do not let Inno
+; show its own close-applications page first.
+CloseApplications=no
 OutputDir=..\release
 OutputBaseFilename=RecLastMem-Setup-{#MyAppVersion}
 Compression=lzma2

@@ -243,6 +243,9 @@ test('reset requires the confirmation phrase', async () => {
     assert.equal(denied.statusCode, 200);
     assert.equal(denied.json().error, 'confirmation-required');
 
+    fs.writeFileSync(path.join(ctx.root, 'AGENTS.md'), '# Old agent guide\n', 'utf8');
+    fs.writeFileSync(path.join(ctx.root, 'CLAUDE.md'), '# Old Claude guide\n', 'utf8');
+
     const accepted = await ctx.client.inject({
       method: 'POST',
       url: '/api/reset/system',
@@ -252,6 +255,14 @@ test('reset requires the confirmation phrase', async () => {
     assert.equal(accepted.statusCode, 200);
     assert.equal(accepted.json().reset, 'system');
     assert.ok(fs.existsSync(path.join(ctx.dirs.backupsDir)));
+    assert.match(
+      fs.readFileSync(path.join(ctx.root, 'AGENTS.md'), 'utf8'),
+      /Board cards, routines \(their dates also appear in the calendar\)/,
+    );
+    assert.match(
+      fs.readFileSync(path.join(ctx.root, 'CLAUDE.md'), 'utf8'),
+      /Board cards, routines and quick notes/,
+    );
   } finally {
     await ctx.close();
   }

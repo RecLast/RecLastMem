@@ -55,6 +55,19 @@ export function registerResetRoutes(app, c) {
             await fsp.copyFile(source, path.join(memoryRoot, 'departments', dept, '_base.md'));
           }
         }
+        // Root guides are agent-facing system files too; a system reset must
+        // refresh them instead of leaving an old copy behind.
+        for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+          const source = path.join(base, name);
+          const target = path.join(memoryRoot, name);
+          if (!fs.existsSync(source)) {
+            continue;
+          }
+          if (fs.existsSync(target)) {
+            await fsp.copyFile(target, path.join(backup, name));
+          }
+          await fsp.copyFile(source, target);
+        }
       } else {
         // A full reset is a clean install: everything the app created under the
         // memory root goes away, and only the shipped base template returns.

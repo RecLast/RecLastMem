@@ -15,6 +15,7 @@ import { assertLocation } from './projects-location.js';
 import { resolveDirs } from './config.js';
 import { atomicWrite } from './atomic.js';
 import { parseJson } from './json.js';
+import { writeManifest } from './manifest.js';
 import { registerMcpRoute } from './mcp-http.js';
 import { runMcpSelfTest } from './mcp-self-test.js';
 import { createMemoryService } from './memory-tools.js';
@@ -211,8 +212,8 @@ export function createApp({
     state.config = next;
   }
 
-  const scanProjectHandler = (args) =>
-    scanProject({
+  const scanProjectHandler = async (args) => {
+    const result = await scanProject({
       memoryRoot,
       targetPath: args?.path,
       name: args?.name,
@@ -232,6 +233,11 @@ export function createApp({
       saveProjectPath: persistProjectPath,
       logger,
     });
+    // The API route used to do this; the MCP path must keep the manifest in
+    // sync too, otherwise memory_index reports zero projects after a scan.
+    await writeManifest(memoryRoot);
+    return result;
+  };
 
   const relocateProjectHandler = async ({ slug, path: target }) => {
     const resolved = await assertLocation({ slug, target });

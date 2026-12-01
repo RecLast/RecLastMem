@@ -156,7 +156,14 @@ Read this card first. The code path lives on the local machine, never here.
       const base = fs.existsSync(indexFile)
         ? fs.readFileSync(indexFile, 'utf8')
         : '# Project\n';
-      const updated = setFrontmatterFields(base, {
+      const titled = base.replace(/^# .+$/m, () => `# ${String(name).trim()}`);
+      const withGoal = String(goal ?? '').trim()
+        ? titled.replace(
+            /^One sentence: what this project is for\.$/m,
+            () => String(goal).trim(),
+          )
+        : titled;
+      const updated = setFrontmatterFields(withGoal, {
         type: 'index',
         scope: 'project',
         owner: slug,
@@ -173,6 +180,17 @@ Read this card first. The code path lives on the local machine, never here.
       });
       await atomicWrite(indexFile, updated);
       await writeCard({ slug, name, goal, departments, repo, requirements });
+
+      // Keep the rest of the template usable: they must belong to this slug
+      // and carry the creation date instead of the template placeholders.
+      for (const name of ['decisions.md', 'bugs.md', 'tasks.md']) {
+        const file = path.join(root, slug, name);
+        if (!fs.existsSync(file)) {
+          continue;
+        }
+        const text = fs.readFileSync(file, 'utf8');
+        await atomicWrite(file, setFrontmatterFields(text, { owner: slug, updated: date }));
+      }
 
       return {
         created: slug,

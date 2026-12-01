@@ -264,7 +264,8 @@
     "noSnapshot": "no snapshot",
     "update": "Update graph",
     "restore": "Restore graph",
-    "missing": "Graphify is not installed. Code maps stay disabled.",
+    "install": "Install / repair",
+    "missing": "Graphify is not installed. Use Install / repair to add it.",
     "projectsEmpty": "No projects registered. Add one in Settings, Projects."
   },
   "backups": {

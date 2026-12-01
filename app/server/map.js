@@ -174,13 +174,34 @@ export function createMapService({ memoryRoot, logger }) {
 
     const graph = parseJson(await fsp.readFile(absolute, 'utf8'), 'graph.json');
     const rawNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
-    const rawEdges = Array.isArray(graph.edges) ? graph.edges : [];
+    const rawEdges = Array.isArray(graph.links)
+      ? graph.links
+      : Array.isArray(graph.edges)
+        ? graph.edges
+        : [];
 
-    const nodes = rawNodes.slice(0, MAX_NODES).map((node) => ({
-      id: String(node.id ?? node.name ?? node.label ?? ''),
-      label: String(node.label ?? node.name ?? node.id ?? '').slice(0, 80),
-      kind: String(node.type ?? node.kind ?? ''),
-    }));
+    const idOf = (node) => String(node.id ?? node.name ?? node.label ?? '');
+    const degree = new Map();
+    for (const edge of rawEdges) {
+      const from = String(edge.source ?? edge.from ?? '');
+      const to = String(edge.target ?? edge.to ?? '');
+      if (from && to && from !== to) {
+        degree.set(from, (degree.get(from) ?? 0) + 1);
+        degree.set(to, (degree.get(to) ?? 0) + 1);
+      }
+    }
+
+    // Keep the most connected nodes, not the first rows of the file; otherwise
+    // a large graph is mostly nodes whose neighbours were cut away.
+    const nodes = rawNodes
+      .slice()
+      .sort((left, right) => (degree.get(idOf(right)) ?? 0) - (degree.get(idOf(left)) ?? 0))
+      .slice(0, MAX_NODES)
+      .map((node) => ({
+        id: idOf(node),
+        label: String(node.label ?? node.name ?? node.id ?? '').slice(0, 80),
+        kind: String(node.file_type ?? node.type ?? node.kind ?? ''),
+      }));
     const ids = new Set(nodes.map((node) => node.id));
     const edges = [];
     for (const edge of rawEdges) {

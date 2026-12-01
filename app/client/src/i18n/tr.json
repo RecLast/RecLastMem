@@ -264,7 +264,8 @@
     "noSnapshot": "snapshot yok",
     "update": "Grafı güncelle",
     "restore": "Grafı geri yükle",
-    "missing": "Graphify kurulu değil. Kod haritası kapalı kalır.",
+    "install": "Kur / onar",
+    "missing": "Graphify kurulu değil. Kur / onar ile ekleyebilirsin.",
     "projectsEmpty": "Kayıtlı proje yok. Ayarlar, Projeler bölümünden ekle."
   },
   "backups": {

@@ -39,6 +39,14 @@ export default function Graphify({ t, notify }) {
             <span className="muted">python: {data.detection.python ?? '—'}</span>
             <span className="muted">uv: {data.detection.uv ?? '—'}</span>
             <span className="muted">graphify: {data.detection.graphify ?? '—'}</span>
+            <button
+              type="button"
+              className="btn btn-ghost ml-auto h-7 text-[11px]"
+              disabled={busy}
+              onClick={() => run(api.graphifyInstall)}
+            >
+              {t('graphify.install')}
+            </button>
           </div>
           {!data.detection.available && (
             <p className="mt-2 text-[12px]" style={{ color: 'var(--warn)' }}>

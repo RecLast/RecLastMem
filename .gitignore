@@ -36,3 +36,6 @@ desktop.ini
 .build/
 release/
 
+# Graphify code-map output (snapshots are stored in memory instead)
+graphify-out/
+

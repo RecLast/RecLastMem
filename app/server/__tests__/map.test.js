@@ -54,6 +54,39 @@ test('memory map lists canonical files as nodes', async () => {
   }
 });
 
+test('code map reads Graphify links as edges', async () => {
+  const ctx = setup();
+  try {
+    const graphDir = path.join(ctx.root, 'projects', 'demo', 'graphify');
+    fs.mkdirSync(graphDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(graphDir, 'graph.json'),
+      JSON.stringify({
+        nodes: [
+          { id: 'a', label: 'A' },
+          { id: 'b', label: 'B' },
+          { id: 'c', label: 'C' },
+        ],
+        links: [
+          { source: 'a', target: 'b' },
+          { source: 'a', target: 'c' },
+        ],
+      }),
+      'utf8',
+    );
+
+    const map = await ctx.service.codeMap({ slug: 'demo' });
+    assert.equal(map.nodes.length, 3);
+    assert.equal(map.edges.length, 2);
+    assert.deepEqual(
+      map.edges.map((edge) => `${edge.from}->${edge.to}`).sort(),
+      ['a->b', 'a->c'],
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
 test('memory map resolves wikilinks and depends_on into edges', async () => {
   const ctx = setup();
   try {

@@ -207,6 +207,11 @@ export function registerOrgRoutes(app, c) {
   );
 
   app.post(
+    '/api/graphify/install',
+    guard(async () => graphify().install()),
+  );
+
+  app.post(
     '/api/graphify/restore',
     guard(async (request) => graphify().restore({ slug: String(request.body?.slug ?? '') })),
   );

@@ -11,6 +11,11 @@ function setup() {
   const template = path.join(root, 'template');
   fs.mkdirSync(template, { recursive: true });
   fs.writeFileSync(path.join(template, 'index.md'), '# Project\n', 'utf8');
+  fs.writeFileSync(
+    path.join(template, 'tasks.md'),
+    '---\ntype: tasks\nscope: project\nowner: project-slug\nstatus: active\nupdated: 2026-11-28\n---\n\n# Open Tasks\n',
+    'utf8',
+  );
   return {
     root,
     service: createProjectsService({
@@ -34,6 +39,14 @@ test('creating a project writes a short card with the repository', async () => {
       departments: ['software'],
       repo: 'acme/demo',
     });
+
+    const index = fs.readFileSync(path.join(ctx.root, 'projects', 'demo', 'index.md'), 'utf8');
+    assert.match(index, /^# Demo$/m);
+    assert.match(index, /Keep memory small/);
+
+    const tasks = fs.readFileSync(path.join(ctx.root, 'projects', 'demo', 'tasks.md'), 'utf8');
+    assert.match(tasks, /owner: demo/);
+    assert.match(tasks, /updated: 2026-12-01/);
 
     const card = fs.readFileSync(path.join(ctx.root, 'projects', 'demo', 'card.md'), 'utf8');
     assert.match(card, /owner: demo/);

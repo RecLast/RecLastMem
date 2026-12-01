@@ -256,6 +256,7 @@ export const api = {
   openClientFolder: (client) => request('/api/system/open-client', { method: 'POST', body: { client } }),
   obsidian: () => request('/api/obsidian'),
   graphifyStatus: () => request('/api/graphify/status'),
+  graphifyInstall: () => request('/api/graphify/install', { method: 'POST', body: {} }),
   graphifyUpdate: (slug) => request('/api/graphify/update', { method: 'POST', body: { slug } }),
   graphifyRestore: (slug) => request('/api/graphify/restore', { method: 'POST', body: { slug } }),
   routines: () => request('/api/routines'),

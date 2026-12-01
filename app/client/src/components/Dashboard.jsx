@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Section, Tick } from './ui.jsx';
+import { Section, Tick, confirmAction } from './ui.jsx';
 import TodayBoard from './TodayBoard.jsx';
 import QuickNotePage from './QuickNotePage.jsx';
 
@@ -44,6 +44,7 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate 
   const [graphify, setGraphify] = useState(null);
   const [routines, setRoutines] = useState(null);
   const [update, setUpdate] = useState(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [notes, setNotes] = useState([]);
   const [notesOpen, setNotesOpen] = useState(
     () => globalThis.localStorage?.getItem('reclastmem.quickOpen') === '1',
@@ -99,6 +100,28 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate 
       globalThis.localStorage?.setItem('reclastmem.quickOpen', next ? '1' : '0');
       return next;
     });
+  }
+
+  async function installUpdate() {
+    if (!update?.latest) {
+      return;
+    }
+    if (!(await confirmAction(t('dashboard.updateConfirm', { version: update.latest })))) {
+      return;
+    }
+    setUpdateBusy(true);
+    try {
+      const result = await api.updateInstall();
+      if (result.error) {
+        notify(result.message, 'error');
+      } else {
+        notify(t('dashboard.updateStarted'), 'ok');
+      }
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setUpdateBusy(false);
+    }
   }
 
   async function addNote() {
@@ -195,11 +218,28 @@ export default function Dashboard({ t, notify, session, online, git, onNavigate 
               current: update.current,
             })}
             actions={
-              update.url && (
-                <a className="btn btn-primary" href={update.url} target="_blank" rel="noreferrer">
-                  {t('dashboard.updateAction')}
-                </a>
-              )
+              <div className="flex flex-wrap items-center gap-1">
+                {update.canInstall && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={installUpdate}
+                    disabled={updateBusy}
+                  >
+                    {updateBusy ? t('dashboard.updateDownloading') : t('dashboard.updateInstall')}
+                  </button>
+                )}
+                {update.url && (
+                  <a
+                    className="btn btn-ghost"
+                    href={update.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('dashboard.updateAction')}
+                  </a>
+                )}
+              </div>
             }
           />
         </div>

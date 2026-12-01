@@ -7,7 +7,7 @@
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-27%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0.1-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.2-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -71,7 +71,7 @@ that keeps permanent memory consistent.
 | 🔐 **Local only** | Listens on `127.0.0.1`, Host/Origin guard, per-machine API token |
 | 🧾 **Private backup** | Fine-grained GitHub token, private-only memory repo, safe clone and push, and a copyable clone command for project repos — the app never clones, pulls or pushes them |
 | 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, packaged Windows build |
-| ⬆️ **Update check** | Dashboard notices a newer GitHub Release and links to it; no silent replacement |
+| ⬆️ **Updates** | Checks GitHub Releases, downloads the installer on request, verifies its SHA-256 and opens the setup wizard; nothing installs silently |
 | 🌍 **EN / TR** | English default, Turkish available; rules stay in English for token efficiency |
 | 🕸️ **Optional code maps** | Graphify snapshots per project, restored when a project moves |
 
@@ -233,6 +233,22 @@ for canonical memory: the agent proposes, you approve in the dashboard.
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
 
+### What's new in 1.0.2
+
+- **One-click updates.** Settings → Updates checks GitHub Releases, downloads
+  the installer on request, verifies the SHA-256 digest GitHub publishes for
+  the asset, and opens the setup wizard. The installer stops the service,
+  replaces files in the current folder and restarts; nothing is downloaded or
+  installed silently.
+- **Permanent delete.** Cards, routines and quick notes have a confirmed
+  Delete next to Save; deleting a quick note also clears its canvas images and
+  links.
+- **Clear reset levels.** RESET restores system files only. RESET ALL returns a
+  first-install memory, keeping language, theme, API token, GitHub and local
+  backups.
+- **Source runs stay safe.** The one-click installer is enabled only in the
+  packaged Windows build; from source the release page is used instead.
+
 ### What's new in 1.0.1
 
 **Memory and distillation**
@@ -298,9 +314,12 @@ machine config, and runs `graphify update` when Graphify is available.
 **Interface and quality**
 
 - **English and Turkish** for every screen; code, folders and files stay English.
+- **One-click updates.** Settings → Updates checks GitHub, downloads the installer,
+  verifies its SHA-256 and opens the setup wizard; the dashboard shows the same prompt
+  when a newer release exists.
 - **Responsive layout** down to 600 px, visible 16 px icons, explicit button
   styles and consistent empty states.
-- **27 MCP tools**, 278 unit and integration tests, an end-to-end walkthrough,
+- **27 MCP tools**, 281 unit and integration tests, an end-to-end walkthrough,
   lint and a standalone Windows build.
 
 ---
@@ -374,18 +393,21 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.0.1-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.0.1.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.0.2-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.0.2.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
-The dashboard checks GitHub Releases every six hours and shows an **Update available**
-card with a link to the release page. It never replaces files silently: downloading and
-installing stays a user action (no code signing yet).
+The dashboard checks GitHub Releases every six hours (cached) and **Settings → Updates**
+has **Check now**. When a newer release exists, **Download and install** fetches the
+installer from GitHub, verifies its SHA-256 digest, and opens the Inno Setup wizard. The
+wizard stops the running service before replacing files and keeps the current install or
+portable folder. Nothing is downloaded or installed without that click; builds are not
+code-signed yet, so SmartScreen may warn.
 
 Publishing a release:
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -423,6 +445,7 @@ proposals are git-ignored and never uploaded.
 | Secrets | Rejected on every write path (passwords, API keys, IBAN, card/ID, addresses) |
 | Path safety | All paths normalised inside the memory root |
 | Backup | Private-repo check, secret scan and divergence check before push; no force push |
+| Updates | Installer only from the configured GitHub release, SHA-256 checked against the asset digest, launched only after confirmation; no silent replacement |
 | Zip import | Manifest and SHA-256 checks, zip-slip guard, size limits, automatic pre-import backup |
 | Staged imports | Copied to `_import/`, scanned for secrets, quarantined files hidden from agents; git-ignored |
 | Data edits | Every write keeps the last five `.bak` copies; a locked Excel file is reported, never overwritten |
@@ -465,6 +488,8 @@ The dashboard token is injected into `index.html` as a meta tag; `/api/session` 
 | Reminders do not fire | Check Settings → Notifications: master switch, the 24h/12h/30m types, and the routine's own Notify switch |
 | Quick-note image is rejected | Only PNG, JPEG, WEBP and GIF up to 5 MB; SVG is refused for safety |
 | Automatic backup warning | Turn on a GitHub repository in Settings before enabling automatic upload |
+| Update check fails | GitHub may rate-limit anonymous checks; wait a few minutes or open the release page directly |
+| SmartScreen warns about the installer | Builds are not code-signed yet; verify with `SHA256SUMS.txt` or use the portable zip |
 | No notifications | Check Settings → Notifications, the master switch and quiet hours; the tray menu can also turn them off |
 | Imported file is missing | It may be quarantined; open Import and review the secret warning before using it |
 | Obsidian button does nothing | Obsidian is not installed; Windows asks which app to use |
@@ -504,7 +529,7 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.1
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.2
 </p>
 
 <p align="center">

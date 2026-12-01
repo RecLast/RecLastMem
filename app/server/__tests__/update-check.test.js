@@ -22,6 +22,21 @@ const realRelease = {
   html_url: 'https://github.com/RecLast/RecLastMem/releases/tag/v1.2.0',
   body: 'Fixes and improvements',
   published_at: '2026-11-29T00:00:00Z',
+  assets: [
+    {
+      name: 'RecLastMem-Setup-1.2.0.exe',
+      browser_download_url:
+        'https://github.com/RecLast/RecLastMem/releases/download/v1.2.0/RecLastMem-Setup-1.2.0.exe',
+      size: 1234,
+      digest: `sha256:${'a'.repeat(64)}`,
+    },
+    {
+      name: 'SHA256SUMS.txt',
+      browser_download_url:
+        'https://github.com/RecLast/RecLastMem/releases/download/v1.2.0/SHA256SUMS.txt',
+      size: 97,
+    },
+  ],
 };
 
 test('detects a newer release', async () => {
@@ -41,6 +56,8 @@ test('detects a newer release', async () => {
     assert.equal(first.updateAvailable, true);
     assert.equal(first.latest, '1.2.0');
     assert.equal(first.url, realRelease.html_url);
+    assert.equal(first.installer.name, 'RecLastMem-Setup-1.2.0.exe');
+    assert.equal(first.checksums.name, 'SHA256SUMS.txt');
 
     const second = await checker.check();
     assert.equal(second.cached, true);

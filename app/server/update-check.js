@@ -97,6 +97,17 @@ export function createUpdateChecker({
 
         const release = await response.json();
         const latest = String(release.tag_name ?? '').replace(/^v/i, '');
+        const assets = Array.isArray(release.assets)
+          ? release.assets.map((asset) => ({
+              name: String(asset.name ?? ''),
+              url: asset.browser_download_url ?? null,
+              size: Number(asset.size ?? 0),
+              digest: asset.digest ?? null,
+            }))
+          : [];
+        const installer =
+          assets.find((asset) => /^RecLastMem-Setup-.+\.exe$/i.test(asset.name)) ?? null;
+        const checksums = assets.find((asset) => /^SHA256SUMS\.txt$/i.test(asset.name)) ?? null;
         const result = {
           enabled: true,
           current: currentVersion,
@@ -105,6 +116,8 @@ export function createUpdateChecker({
           url: release.html_url ?? null,
           notes: String(release.body ?? '').slice(0, 4000),
           publishedAt: release.published_at ?? null,
+          installer,
+          checksums,
           checkedAt: now().toISOString(),
         };
 

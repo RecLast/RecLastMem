@@ -8,7 +8,7 @@ import AgentsPanel from './AgentsPanel.jsx';
 
 // Display order only: stored values stay the same, so existing settings keep working.
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const TABS = ['general', 'memory', 'routines', 'agents', 'notifications', 'advanced'];
+const TABS = ['general', 'memory', 'routines', 'agents', 'notifications', 'updates', 'advanced'];
 
 export default function Settings({
   t,
@@ -28,6 +28,9 @@ export default function Settings({
   const [secretValue, setSecretValue] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [memoryPath, setMemoryPath] = useState(memoryRoot ?? '');
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState('');
   const [restartNeeded, setRestartNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tokenVisible, setTokenVisible] = useState(false);
@@ -85,8 +88,30 @@ export default function Settings({
       .catch(() => setGithubReady(false));
   }, [tab]);
 
-  // Locked routines must also be stored as disabled, otherwise the Routines tab
-  // shows "Active" while Settings shows a locked, empty tick.
+  // The dashboard already checks once; reuse the six-hour cache when the tab
+  // opens and only hit GitHub again when the user presses Check now.
+  useEffect(() => {
+    if (tab !== 'updates') {
+      return undefined;
+    }
+    let alive = true;
+    setUpdateError('');
+    api
+      .updateCheck()
+      .then((data) => {
+        if (alive) {
+          setUpdateInfo(data);
+        }
+      })
+      .catch((error) => {
+        if (alive) {
+          setUpdateError(error.message);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab]);
   useEffect(() => {
     if (!draft?.routines) {
       return;
@@ -231,6 +256,42 @@ export default function Settings({
       notify(error.message, 'error');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkUpdate() {
+    setUpdateBusy(true);
+    setUpdateError('');
+    try {
+      setUpdateInfo(await api.updateCheck(true));
+    } catch (error) {
+      setUpdateError(error.message);
+    } finally {
+      setUpdateBusy(false);
+    }
+  }
+
+  async function installUpdate() {
+    if (!updateInfo?.latest) {
+      return;
+    }
+    if (!(await confirmAction(t('settings.updateConfirm', { version: updateInfo.latest })))) {
+      return;
+    }
+    setUpdateBusy(true);
+    setUpdateError('');
+    try {
+      const result = await api.updateInstall();
+      if (result.error) {
+        setUpdateError(result.message);
+        notify(result.message, 'error');
+      } else {
+        notify(t('settings.updateStarted'), 'ok');
+      }
+    } catch (error) {
+      setUpdateError(error.message);
+    } finally {
+      setUpdateBusy(false);
     }
   }
 
@@ -598,6 +659,99 @@ export default function Settings({
       <div hidden={tab !== 'agents'}>
       <Section title={t('settings.agents')} description={t('settings.agentsHint')}>
         <AgentsPanel t={t} notify={notify} />
+      </Section>
+      </div>
+
+      <div hidden={tab !== 'updates'}>
+      <Section title={t('settings.updateTitle')} description={t('settings.updateHint')}>
+        <div className="max-w-2xl space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="muted text-[10.5px] uppercase tracking-wide">
+                {t('settings.updateCurrent')}
+              </div>
+              <div className="mt-1 text-[18px] font-semibold">
+                {updateInfo?.current ?? '—'}
+              </div>
+            </div>
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="muted text-[10.5px] uppercase tracking-wide">
+                {t('settings.updateLatest')}
+              </div>
+              <div className="mt-1 text-[18px] font-semibold">
+                {updateInfo?.latest ?? '—'}
+              </div>
+            </div>
+          </div>
+
+          {updateError && (
+            <p className="text-[11.5px]" style={{ color: 'var(--danger)' }}>{updateError}</p>
+          )}
+
+          {updateInfo?.updateAvailable ? (
+            <div
+              className="space-y-2 rounded-lg border p-3"
+              style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}
+            >
+              <p className="text-[12px] font-medium">
+                {t('settings.updateAvailable', { latest: updateInfo.latest })}
+              </p>
+              {updateInfo.notes && (
+                <pre
+                  className="max-h-44 overflow-auto whitespace-pre-wrap rounded border p-2 text-[11px]"
+                  style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
+                >
+                  {updateInfo.notes}
+                </pre>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {updateInfo.canInstall ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={installUpdate}
+                    disabled={updateBusy}
+                  >
+                    {updateBusy ? t('settings.updateDownloading') : t('settings.updateInstall')}
+                  </button>
+                ) : (
+                  <p className="field-hint">{t('settings.updateSourceOnly')}</p>
+                )}
+                {updateInfo.url && (
+                  <a
+                    className="btn btn-ghost"
+                    href={updateInfo.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('settings.updateRelease')}
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="field-hint">
+              {updateInfo?.enabled === false
+                ? t('settings.updateDisabled')
+                : updateInfo?.latest
+                  ? t('settings.updateUpToDate')
+                  : t('settings.updateNoRelease')}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn" onClick={checkUpdate} disabled={updateBusy}>
+              {updateBusy ? t('settings.updateChecking') : t('settings.updateCheck')}
+            </button>
+            {updateInfo?.checkedAt && (
+              <span className="field-hint">
+                {t('settings.updateChecked', {
+                  time: new Date(updateInfo.checkedAt).toLocaleString(),
+                })}
+              </span>
+            )}
+          </div>
+        </div>
       </Section>
       </div>
 

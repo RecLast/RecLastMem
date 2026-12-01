@@ -93,6 +93,20 @@ export function registerSystemRoutes(app, c) {
   );
 
   app.post(
+    '/api/update/install',
+    guard(async () => {
+      if (!state.update?.install) {
+        return { error: 'unavailable', message: 'update install is not available' };
+      }
+      try {
+        return await state.update.install();
+      } catch (error) {
+        return { error: error.code ?? 'update-failed', message: error.message };
+      }
+    }),
+  );
+
+  app.post(
     '/api/security/rotate-token',
     guard(async () => {
       const token = generateToken();

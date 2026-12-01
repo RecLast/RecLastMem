@@ -251,6 +251,7 @@ export const api = {
     request(`/api/logs?level=${encodeURIComponent(level)}&limit=${limit}`, { cache: false }),
   clients: () => request('/api/clients'),
   updateCheck: (force = false) => request(`/api/update/check${force ? '?force=1' : ''}`),
+  updateInstall: () => request('/api/update/install', { method: 'POST', body: {} }),
   testMcp: () => request('/api/mcp/test', { method: 'POST', body: {} }),
   openClientFolder: (client) => request('/api/system/open-client', { method: 'POST', body: { client } }),
   obsidian: () => request('/api/obsidian'),

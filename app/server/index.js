@@ -17,6 +17,7 @@ import { createScheduler } from './scheduler.js';
 import { createTasks } from './tasks.js';
 import { createTray } from './tray.js';
 import { createUpdateChecker } from './update-check.js';
+import { createUpdateApplier } from './update-apply.js';
 
 /**
  * In development the app lives in a repository checkout. In the packaged .exe
@@ -35,6 +36,7 @@ function resolveRepoRoot() {
 }
 
 const repoRoot = resolveRepoRoot();
+const packaged = path.basename(process.execPath).toLowerCase() !== 'node.exe';
 
 function readVersion() {
   try {
@@ -215,6 +217,20 @@ async function main() {
     cacheFile: path.join(dirs.configDir, 'state', 'update.json'),
     logger,
   });
+  const canInstallUpdate = packaged && process.platform === 'win32';
+  const updateApplier = createUpdateApplier({
+    configDir: dirs.configDir,
+    check: (options) => updateChecker.check(options),
+    installEnabled: canInstallUpdate,
+    logger,
+  });
+  const update = {
+    check: async (options) => ({
+      ...(await updateChecker.check(options)),
+      canInstall: canInstallUpdate,
+    }),
+    install: updateApplier.install,
+  };
 
   const app = createApp({
     memoryRoot: config.memoryRoot,
@@ -225,7 +241,7 @@ async function main() {
     dirs,
     repoRoot,
     scheduler,
-    updateChecker,
+    updateChecker: update,
     restart: () => restartRef.current?.(),
     credentials,
     apiToken,

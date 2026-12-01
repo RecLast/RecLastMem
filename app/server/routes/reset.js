@@ -7,7 +7,7 @@ import { copyDir } from './context.js';
 
 /** Reset the memory to the shipped base templates, after a backup. */
 export function registerResetRoutes(app, c) {
-  const { guard, memoryRoot, dirs, logger, git, repoRoot } = c;
+  const { guard, memoryRoot, dirs, logger, git, repoRoot, state } = c;
 
   app.post(
     '/api/reset/:mode',
@@ -56,21 +56,57 @@ export function registerResetRoutes(app, c) {
           }
         }
       } else {
-        await copyDir(path.join(memoryRoot, 'system'), path.join(backup, 'system'));
-        await copyDir(path.join(memoryRoot, 'departments'), path.join(backup, 'departments'));
-        if (fs.existsSync(path.join(memoryRoot, 'projects'))) {
-          await copyDir(path.join(memoryRoot, 'projects'), path.join(backup, 'projects'));
+        // A full reset is a clean install: everything the app created under the
+        // memory root goes away, and only the shipped base template returns.
+        // Language, theme and alert style are device preferences, so they stay.
+        let general = null;
+        try {
+          const current = JSON.parse(
+            await fsp.readFile(path.join(memoryRoot, 'system', 'settings.json'), 'utf8'),
+          );
+          general = current.general ?? null;
+        } catch {
+          general = null;
         }
-
-        for (const dir of ['projects', 'departments']) {
-          await fsp.rm(path.join(memoryRoot, dir), { recursive: true, force: true });
+        const managed = [
+          'system',
+          'departments',
+          'projects',
+          'data',
+          'tasks',
+          'inbox',
+          'proposals',
+          '_import',
+          '_archived',
+        ];
+        for (const name of managed) {
+          const source = path.join(memoryRoot, name);
+          if (fs.existsSync(source)) {
+            await copyDir(source, path.join(backup, name));
+          }
+        }
+        for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+          const source = path.join(memoryRoot, name);
+          if (fs.existsSync(source)) {
+            await fsp.copyFile(source, path.join(backup, name));
+          }
+        }
+        for (const name of managed) {
+          await fsp.rm(path.join(memoryRoot, name), { recursive: true, force: true });
         }
         await fsp.cp(base, memoryRoot, { recursive: true });
-        await fsp.rm(path.join(memoryRoot, 'system', 'settings.json'), { force: true });
-        await fsp.copyFile(
-          path.join(memoryRoot, 'system', 'settings.example.json'),
-          path.join(memoryRoot, 'system', 'settings.json'),
-        );
+        const settingsPath = path.join(memoryRoot, 'system', 'settings.json');
+        await fsp.rm(settingsPath, { force: true });
+        await fsp.copyFile(path.join(memoryRoot, 'system', 'settings.example.json'), settingsPath);
+        if (general) {
+          const fresh = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
+          fresh.general = { ...(fresh.general ?? {}), ...general };
+          await fsp.writeFile(settingsPath, `${JSON.stringify(fresh, null, 2)}\n`, 'utf8');
+        }
+        await fsp.mkdir(path.join(memoryRoot, 'inbox', 'processing'), { recursive: true });
+        await fsp.mkdir(path.join(memoryRoot, 'proposals'), { recursive: true });
+        // Keep the running process in step even if the client cannot restart.
+        state.settings = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
       }
 
       await writeManifest(memoryRoot);

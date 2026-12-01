@@ -194,6 +194,8 @@ export const api = {
     request('/api/agents/order', { method: 'PUT', body: { order, defaultKey } }),
   archiveQuickNote: (id) =>
     request(`/api/quick/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  deleteQuickNote: (id) =>
+    request(`/api/quick/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   updateQuickNote: (id, patch) =>
     request(`/api/quick/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
   markQuickConverted: (id, target) =>
@@ -208,6 +210,7 @@ export const api = {
   createCard: (body) => request('/api/board/cards', { method: 'POST', body }),
   updateCard: (id, body) => request(`/api/board/cards/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   archiveCard: (id) => request(`/api/board/cards/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  deleteCard: (id) => request(`/api/board/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   routines: () => request('/api/routines'),
   boardRoutines: () => request('/api/board/routines'),
   createRoutine: (body) => request('/api/board/routines', { method: 'POST', body }),
@@ -217,6 +220,8 @@ export const api = {
     request(`/api/board/routines/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }),
   archiveRoutine: (id) =>
     request(`/api/board/routines/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
+  deleteRoutine: (id) =>
+    request(`/api/board/routines/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   dataUpload: async (file, fields = {}) => {
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) {

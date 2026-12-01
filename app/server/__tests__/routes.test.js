@@ -136,7 +136,7 @@ test('saving a file updates mtime and rejects a stale write', async () => {
     const saved = await ctx.client.inject({
       method: 'PUT',
       url: '/api/file',
-      
+
       payload: { path: 'projects/demo/decisions.md', content: '# Changed\n', mtimeMs },
     });
     assert.equal(saved.statusCode, 200);
@@ -145,7 +145,7 @@ test('saving a file updates mtime and rejects a stale write', async () => {
     const stale = await ctx.client.inject({
       method: 'PUT',
       url: '/api/file',
-      
+
       payload: { path: 'projects/demo/decisions.md', content: '# Again\n', mtimeMs },
     });
     assert.equal(stale.statusCode, 200);
@@ -166,7 +166,7 @@ test('distill start and apply work over HTTP', async () => {
     const start = await ctx.client.inject({
       method: 'POST',
       url: '/api/distill/start',
-      
+
       payload: {},
     });
     assert.equal(start.statusCode, 200);
@@ -194,7 +194,7 @@ test('distill start and apply work over HTTP', async () => {
     const applied = await ctx.client.inject({
       method: 'POST',
       url: `/api/distill/${batch}/apply`,
-      
+
       payload: { decisions: {} },
     });
     assert.equal(applied.statusCode, 200);
@@ -217,7 +217,7 @@ test('settings can be read and written', async () => {
     const saved = await ctx.client.inject({
       method: 'PUT',
       url: '/api/settings',
-      
+
       payload: { settings },
     });
     assert.equal(saved.statusCode, 200);
@@ -237,7 +237,7 @@ test('reset requires the confirmation phrase', async () => {
     const denied = await ctx.client.inject({
       method: 'POST',
       url: '/api/reset/system',
-      
+
       payload: { confirm: 'reset' },
     });
     assert.equal(denied.statusCode, 200);
@@ -246,11 +246,73 @@ test('reset requires the confirmation phrase', async () => {
     const accepted = await ctx.client.inject({
       method: 'POST',
       url: '/api/reset/system',
-      
+
       payload: { confirm: 'RESET' },
     });
     assert.equal(accepted.statusCode, 200);
     assert.equal(accepted.json().reset, 'system');
+    assert.ok(fs.existsSync(path.join(ctx.dirs.backupsDir)));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('full reset empties every working list and restores the base', async () => {
+  const ctx = await setup();
+  try {
+    await ctx.client.inject({
+      method: 'PATCH',
+      url: '/api/settings/general',
+
+      payload: { language: 'tr', theme: 'light' },
+    });
+    await ctx.client.inject({
+      method: 'POST',
+      url: '/api/board/cards',
+
+      payload: { title: 'Clean me' },
+    });
+    await ctx.client.inject({
+      method: 'POST',
+      url: '/api/board/routines',
+
+      payload: { title: 'Clean routine', schedule: { type: 'daily', time: '09:00' } },
+    });
+    await ctx.client.inject({
+      method: 'POST',
+      url: '/api/quick',
+
+      payload: { text: 'Clean note' },
+    });
+    fs.mkdirSync(path.join(ctx.root, 'data', 'demo'), { recursive: true });
+    fs.writeFileSync(path.join(ctx.root, 'data', 'demo', 'data.json'), '[]');
+
+    const reset = await ctx.client.inject({
+      method: 'POST',
+      url: '/api/reset/full',
+
+      payload: { confirm: 'RESET ALL' },
+    });
+    assert.equal(reset.statusCode, 200);
+    assert.equal(reset.json().reset, 'full');
+
+    const board = await ctx.client.inject({ method: 'GET', url: '/api/board' });
+    assert.equal(board.json().cards.length, 0);
+    const routines = await ctx.client.inject({ method: 'GET', url: '/api/board/routines' });
+    assert.equal(routines.json().routines.length, 0);
+    const quick = await ctx.client.inject({ method: 'GET', url: '/api/quick' });
+    assert.equal(quick.json().notes.length, 0);
+
+    assert.equal(fs.existsSync(path.join(ctx.root, 'tasks')), false);
+    assert.equal(fs.existsSync(path.join(ctx.root, 'data', 'demo')), false);
+    assert.ok(fs.existsSync(path.join(ctx.root, 'departments', 'software', '_base.md')));
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(ctx.root, 'system', 'settings.json'), 'utf8'),
+    );
+    // Device preferences stay; working settings return to the shipped defaults.
+    assert.equal(settings.general.language, 'tr');
+    assert.equal(settings.general.theme, 'light');
+    assert.equal(settings.routines?.daily?.enabled ?? false, false);
     assert.ok(fs.existsSync(path.join(ctx.dirs.backupsDir)));
   } finally {
     await ctx.close();
@@ -263,7 +325,7 @@ test('health checkup returns the report', async () => {
     const response = await ctx.client.inject({
       method: 'POST',
       url: '/api/health/checkup',
-      
+
       payload: {},
     });
     assert.equal(response.statusCode, 200);

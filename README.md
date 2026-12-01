@@ -249,6 +249,10 @@ machine config, and runs `graphify update` when Graphify is available.
   in the inbox (`[board]`, `[routine]`, `[note]`); distillation skips them.
 - **No hard line limit.** Canonical memory files may grow; distillation suggests
   a split around 300 lines.
+- **Clean removal.** Cards, routines and quick notes can be permanently deleted
+  from their editor after a confirmation. `RESET` restores system files only;
+  `RESET ALL` returns a first-install memory while keeping language, theme,
+  token, GitHub and local backups.
 
 **Today, board and calendar**
 
@@ -296,7 +300,7 @@ machine config, and runs `graphify update` when Graphify is available.
 - **English and Turkish** for every screen; code, folders and files stay English.
 - **Responsive layout** down to 600 px, visible 16 px icons, explicit button
   styles and consistent empty states.
-- **27 MCP tools**, 275 unit and integration tests, an end-to-end walkthrough,
+- **27 MCP tools**, 278 unit and integration tests, an end-to-end walkthrough,
   lint and a standalone Windows build.
 
 ---

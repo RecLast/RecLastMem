@@ -296,6 +296,23 @@ export default function Board({ t, notify, onOpenSettings }) {
     }
   }
 
+  async function deleteCard(id, title) {
+    if (!(await confirmAction(t('board.deleteCardConfirm', { title })))) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.deleteCard(id);
+      setCardModal(null);
+      await refresh();
+      notify(t('common.deleted'), 'ok');
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveRoutine() {
     if (!routineModal?.title?.trim()) {
       return;
@@ -325,6 +342,23 @@ export default function Board({ t, notify, onOpenSettings }) {
       }
       setRoutineModal(null);
       await refresh();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteRoutine(id, title) {
+    if (!(await confirmAction(t('board.deleteRoutineConfirm', { title })))) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.deleteRoutine(id);
+      setRoutineModal(null);
+      await refresh();
+      notify(t('common.deleted'), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -1366,6 +1400,16 @@ export default function Board({ t, notify, onOpenSettings }) {
             <button type="button" className="btn btn-primary" onClick={saveCard} disabled={busy}>
               {t('common.save')}
             </button>
+            {cardModal.id && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => deleteCard(cardModal.id, cardModal.title)}
+                disabled={busy}
+              >
+                {t('common.delete')}
+              </button>
+            )}
             <button type="button" className="btn btn-ghost" onClick={() => setCardModal(null)}>
               {t('common.cancel')}
             </button>
@@ -1569,6 +1613,16 @@ export default function Board({ t, notify, onOpenSettings }) {
             <button type="button" className="btn btn-primary" onClick={saveRoutine} disabled={busy}>
               {t('common.save')}
             </button>
+            {routineModal.id && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => deleteRoutine(routineModal.id, routineModal.title)}
+                disabled={busy}
+              >
+                {t('common.delete')}
+              </button>
+            )}
             <button type="button" className="btn btn-ghost" onClick={() => setRoutineModal(null)}>
               {t('common.cancel')}
             </button>

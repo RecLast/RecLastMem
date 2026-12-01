@@ -104,3 +104,38 @@ test('a quick note cannot be saved with an empty body', async () => {
     ctx.close();
   }
 });
+
+test('permanently deletes a note, its images and inbound links', async () => {
+  const ctx = setup();
+  try {
+    const first = await ctx.service.add({
+      text: 'Delete me',
+      images: [
+        {
+          mime: 'image/png',
+          base64: Buffer.from('fake png bytes').toString('base64'),
+        },
+      ],
+    });
+    const second = await ctx.service.add({ text: 'Keep me' });
+    await ctx.service.update(second.id, { links: [first.id] });
+
+    const result = await ctx.service.remove(first.id);
+    assert.equal(result.deleted, true);
+    assert.equal(result.unlinked, true);
+
+    const notes = (await ctx.service.list()).notes;
+    assert.equal(notes.length, 1);
+    assert.deepEqual(notes[0].links, []);
+    assert.equal(
+      fs.existsSync(path.join(ctx.root, 'tasks', 'quick', 'attachments', first.images[0].file)),
+      false,
+    );
+    await assert.rejects(
+      () => ctx.service.remove(first.id),
+      (error) => error.code === 'not-found',
+    );
+  } finally {
+    ctx.close();
+  }
+});

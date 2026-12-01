@@ -210,9 +210,22 @@ export default function Settings({
       const result = await api.reset(mode, confirmText, false);
       if (result.error) {
         notify(result.message, 'error');
+        return;
+      }
+      setConfirmText('');
+      if (mode === 'full') {
+        // Full reset replaces settings and every working list; restart so the
+        // scheduler and cached settings cannot keep old values.
+        try {
+          await api.restart();
+        } catch {
+          // The reload below still shows the reset files.
+        }
+        notify(t('settings.restarting'), 'info');
+        window.setTimeout(() => window.location.reload(), 4500);
       } else {
         notify(`${t('settings.reset')}: ${result.reset}`, 'ok');
-        setConfirmText('');
+        window.setTimeout(() => window.location.reload(), 600);
       }
     } catch (error) {
       notify(error.message, 'error');
@@ -642,23 +655,39 @@ export default function Settings({
       </Section>
 
       <Section title={t('settings.reset')} description={t('settings.resetWarning')}>
-        <div className="max-w-md space-y-3">
+        <div className="max-w-3xl space-y-3">
           <p className="field-hint">
             {t('settings.confirmPhrase')}: <code>RESET</code> / <code>RESET ALL</code>
           </p>
           <input
-            className="input"
+            className="input max-w-md"
             value={confirmText}
             onChange={(event) => setConfirmText(event.target.value)}
             placeholder="RESET"
           />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-danger" onClick={() => reset('system')} disabled={busy}>
-              {t('settings.resetSystem')}
-            </button>
-            <button type="button" className="btn btn-danger" onClick={() => reset('full')} disabled={busy}>
-              {t('settings.resetFull')}
-            </button>
+          <div className="grid gap-2 md:grid-cols-2">
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                className="btn btn-danger w-full"
+                onClick={() => reset('system')}
+                disabled={busy}
+              >
+                {t('settings.resetSystem')}
+              </button>
+              <p className="field-hint mt-2">{t('settings.resetSystemHint')}</p>
+            </div>
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                className="btn btn-danger w-full"
+                onClick={() => reset('full')}
+                disabled={busy}
+              >
+                {t('settings.resetFull')}
+              </button>
+              <p className="field-hint mt-2">{t('settings.resetFullHint')}</p>
+            </div>
           </div>
         </div>
       </Section>

@@ -130,6 +130,23 @@ export default function QuickNotePage({
     }
   }
 
+  async function remove() {
+    const label = title || note.title || String(note.text ?? '').split('\n')[0];
+    if (!(await confirmAction(t('board.deleteNoteConfirm', { title: label })))) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.deleteQuickNote(note.id);
+      notify?.(t('common.deleted'), 'ok');
+      await onChanged?.();
+    } catch (error) {
+      notify?.(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const editor = (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-end gap-1">
@@ -155,6 +172,14 @@ export default function QuickNotePage({
         )}
         <button type="button" className="btn btn-primary h-7 text-[11px]" onClick={save} disabled={busy}>
           {t('common.save')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger h-7 text-[11px]"
+          onClick={remove}
+          disabled={busy}
+        >
+          {t('common.delete')}
         </button>
       </div>
 

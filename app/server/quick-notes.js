@@ -174,5 +174,32 @@ export function createQuickNotesService({ memoryRoot, logger, now = () => new Da
     return update(id, { archivedAt: now().toISOString() });
   }
 
-  return { add, list, update, archive };
+  /**
+   * Permanent delete for a working-list page. Attachments and links from other
+   * notes are cleaned up here; canonical memory is never touched.
+   */
+  async function remove(id) {
+    const notes = await read();
+    const index = notes.findIndex((note) => note.id === id);
+    if (index === -1) {
+      throw new QuickNoteError(`note not found: ${id}`, 'not-found');
+    }
+    const [note] = notes.splice(index, 1);
+    let changed = false;
+    for (const other of notes) {
+      if (Array.isArray(other.links) && other.links.includes(id)) {
+        other.links = other.links.filter((value) => value !== id);
+        changed = true;
+      }
+    }
+    await write(notes);
+    for (const image of note.images ?? []) {
+      if (image?.file) {
+        await fsp.rm(path.join(attachments, image.file), { force: true });
+      }
+    }
+    return { deleted: true, id, title: note.title, unlinked: changed };
+  }
+
+  return { add, list, update, archive, remove };
 }

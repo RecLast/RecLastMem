@@ -222,3 +222,27 @@ test('today lists due and overdue cards', async () => {
     ctx.close();
   }
 });
+
+test('permanently deletes a card and a routine', async () => {
+  const ctx = setup();
+  try {
+    const card = await ctx.service.createCard({ title: 'Throwaway' });
+    const cardResult = await ctx.service.deleteCard(card.id);
+    assert.equal(cardResult.deleted, true);
+    assert.equal((await ctx.service.list()).cards.length, 0);
+    await assert.rejects(
+      () => ctx.service.deleteCard(card.id),
+      (error) => error.code === 'card-not-found',
+    );
+
+    const routine = await ctx.service.createRoutine({
+      title: 'Throwaway routine',
+      schedule: { type: 'daily', time: '09:00' },
+    });
+    const routineResult = await ctx.service.deleteRoutine(routine.id);
+    assert.equal(routineResult.deleted, true);
+    assert.equal((await ctx.service.listRoutines()).routines.length, 0);
+  } finally {
+    ctx.close();
+  }
+});

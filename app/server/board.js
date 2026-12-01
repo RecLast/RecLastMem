@@ -297,6 +297,17 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
     return { archived: true };
   }
 
+  async function deleteCard(id) {
+    const board = await readBoard();
+    const index = board.cards.findIndex((card) => card.id === id);
+    if (index === -1) {
+      throw new BoardError(`card not found: ${id}`, 'card-not-found');
+    }
+    const [card] = board.cards.splice(index, 1);
+    await writeBoard(board);
+    return { deleted: true, id, title: card.title };
+  }
+
   async function completeByTitle({ title, project, department, source = 'agent' }) {
     const wanted = cleanText(title).toLowerCase();
     if (wanted.length === 0) {
@@ -442,6 +453,20 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
 
   async function archiveRoutine(id) {
     return updateRoutine(id, { active: false });
+  }
+
+  async function deleteRoutine(id) {
+    const value = await readRoutines();
+    const index = value.routines.findIndex((routine) => routine.id === id);
+    if (index === -1) {
+      throw new BoardError(`routine not found: ${id}`, 'routine-not-found');
+    }
+    if (value.routines[index].kind === 'system') {
+      throw new BoardError('system routines cannot be deleted', 'system-routine');
+    }
+    const [routine] = value.routines.splice(index, 1);
+    await writeRoutines(value);
+    return { deleted: true, id, title: routine.title };
   }
 
   async function routineDone(id) {
@@ -604,11 +629,13 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
     createCard,
     updateCard,
     archiveCard,
+    deleteCard,
     completeByTitle,
     listRoutines,
     createRoutine,
     updateRoutine,
     archiveRoutine,
+    deleteRoutine,
     routineDone,
     today,
     upcoming,

@@ -67,6 +67,11 @@ export function registerBoardRoutes(app, c) {
     guard(async (request) => board().archiveCard(request.params.id)),
   );
 
+  app.delete(
+    '/api/board/cards/:id',
+    guard(async (request) => board().deleteCard(request.params.id)),
+  );
+
   app.get(
     '/api/board/routines',
     guard(async () => board().listRoutines()),
@@ -98,6 +103,11 @@ export function registerBoardRoutes(app, c) {
   app.post(
     '/api/board/routines/:id/archive',
     guard(async (request) => board().archiveRoutine(request.params.id)),
+  );
+
+  app.delete(
+    '/api/board/routines/:id',
+    guard(async (request) => board().deleteRoutine(request.params.id)),
   );
 
   app.get(
@@ -134,6 +144,11 @@ export function registerBoardRoutes(app, c) {
   app.post(
     '/api/quick/:id/archive',
     guard(async (request) => quick().archive(request.params.id)),
+  );
+
+  app.delete(
+    '/api/quick/:id',
+    guard(async (request) => quick().remove(request.params.id)),
   );
 
   app.patch(

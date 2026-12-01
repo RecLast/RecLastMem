@@ -6,10 +6,11 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer } from '../mcp.js';
+import { createBoardService } from '../board.js';
 import { writeManifest } from '../manifest.js';
 import { createMemoryService } from '../memory-tools.js';
 
-async function setup() {
+async function setup({ board = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reclastmem-mcp-'));
   fs.mkdirSync(path.join(root, 'system'), { recursive: true });
   fs.mkdirSync(path.join(root, 'projects', 'demo'), { recursive: true });
@@ -37,7 +38,10 @@ updated: 2026-01-01
     memoryRoot: root,
     now: () => new Date(2026, 10, 28, 9, 15),
   });
-  const server = createMcpServer({ service, version: '0.1.0' });
+  const boardService = board
+    ? createBoardService({ memoryRoot: root, now: () => new Date(2026, 10, 28, 9, 15) })
+    : undefined;
+  const server = createMcpServer({ service, version: '0.1.0', boardService });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
 
@@ -47,6 +51,7 @@ updated: 2026-01-01
   return {
     root,
     client,
+    boardService,
     async close() {
       await client.close();
       await server.close();
@@ -73,6 +78,25 @@ test('exposes the planned tool set', async () => {
       'memory_search',
     ]);
     assert.equal(tools.every((tool) => typeof tool.description === 'string'), true);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('board_today returns due cards and today\'s routines', async () => {
+  const ctx = await setup({ board: true });
+  try {
+    await ctx.boardService.createCard({ title: 'Today card', due: '2026-11-28' });
+    await ctx.boardService.createRoutine({
+      title: 'Daily check',
+      schedule: { type: 'daily', time: '09:00' },
+    });
+
+    const result = await ctx.client.callTool({ name: 'board_today', arguments: {} });
+    assert.equal(result.isError, undefined);
+    const today = JSON.parse(result.content[0].text);
+    assert.deepEqual(today.cards.map((card) => card.title), ['Today card']);
+    assert.deepEqual(today.routines.map((routine) => routine.title), ['Daily check']);
   } finally {
     await ctx.close();
   }

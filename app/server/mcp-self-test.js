@@ -60,6 +60,7 @@ export async function runMcpSelfTest({ port, token, timeoutMs = 5000 }) {
       'project_info',
       'graph_summary',
       'board_add',
+      'board_today',
       'routine_add',
       'calendar_list',
       'quick_note_add',

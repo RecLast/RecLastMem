@@ -81,9 +81,41 @@ export async function ensureGeneralSettings({ memoryRoot, config, saveConfig, lo
     current.theme !== migrated.theme ||
     current.alerts !== migrated.alerts;
 
-  if (changed) {
-    await writeSettings(memoryRoot, { ...settings, general: { ...current, ...migrated } });
-    logger?.info(`general settings normalised: ${migrated.language}/${migrated.theme}`);
+  // 1.0.2 used 200 as the old default. No UI exposed it, so a stored 200 is
+  // still the default; move it to the current 300-line split suggestion.
+  const distill = settings.distill ?? {};
+  const migratedDistill = { ...distill };
+  const distillChanged = distill.maxFileLines === 200;
+  if (distillChanged) {
+    migratedDistill.maxFileLines = 300;
+  }
+
+  // Older settings carried a list of routine tasks; the scheduler never read
+  // it, so drop the dead field while keeping enabled/time/day intact.
+  const routines = settings.routines ?? {};
+  const migratedRoutines = { ...routines };
+  let routinesChanged = false;
+  for (const key of ['daily', 'weekly']) {
+    const entry = migratedRoutines[key];
+    if (entry && Object.prototype.hasOwnProperty.call(entry, 'tasks')) {
+      const { tasks: _tasks, ...rest } = entry;
+      migratedRoutines[key] = rest;
+      routinesChanged = true;
+    }
+  }
+
+  if (changed || distillChanged || routinesChanged) {
+    await writeSettings(memoryRoot, {
+      ...settings,
+      general: { ...current, ...migrated },
+      ...(distillChanged ? { distill: migratedDistill } : {}),
+      ...(routinesChanged ? { routines: migratedRoutines } : {}),
+    });
+    logger?.info(
+      `general settings normalised: ${migrated.language}/${migrated.theme}` +
+        (distillChanged ? '; maxFileLines -> 300' : '') +
+        (routinesChanged ? '; routine task lists removed' : ''),
+    );
   }
 
   if (config.language !== undefined || config.theme !== undefined) {
@@ -92,7 +124,12 @@ export async function ensureGeneralSettings({ memoryRoot, config, saveConfig, lo
     logger?.info('general settings: removed language/theme from config.json');
   }
 
-  return { ...settings, general: { ...current, ...migrated } };
+  return {
+    ...settings,
+    general: { ...current, ...migrated },
+    ...(distillChanged ? { distill: migratedDistill } : {}),
+    ...(routinesChanged ? { routines: migratedRoutines } : {}),
+  };
 }
 
 /** Applies a single-field update (used by the header toggles). */

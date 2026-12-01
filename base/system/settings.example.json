@@ -8,7 +8,7 @@
   "distill": {
     "autoApply": "conflicts-only",
     "confirmConflicts": true,
-    "maxFileLines": 200
+    "maxFileLines": 300
   },
   "inbox": {
     "agentLabels": ["opencode", "cursor", "antigravity", "codex", "claude", "other"]
@@ -20,14 +20,12 @@
   "routines": {
     "daily": {
       "enabled": false,
-      "time": "03:00",
-      "tasks": ["manifest", "health", "graphify"]
+      "time": "03:00"
     },
     "weekly": {
       "enabled": false,
       "day": "sunday",
-      "time": "04:00",
-      "tasks": ["manifest", "health", "graphify", "backup"]
+      "time": "04:00"
     }
   },
   "projects": [],

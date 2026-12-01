@@ -263,6 +263,17 @@ export function createMcpServer({
     );
 
     server.registerTool(
+      'board_today',
+      {
+        title: 'Read today',
+        description:
+          'Return the dashboard Today view: due and overdue cards, plus active routines scheduled for today. Use this for "what is on today?"; use board_list for the whole Kanban list and calendar_list for a date range.',
+        inputSchema: {},
+      },
+      guarded(() => boardService.today()),
+    );
+
+    server.registerTool(
       'board_update',
       {
         title: 'Update a board card',

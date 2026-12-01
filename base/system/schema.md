@@ -91,6 +91,6 @@ each). Do not nest deeply.
 
 ## Limits
 
-- Canonical file: 200 lines soft limit.
+- Canonical file: 300 lines soft limit.
 - Graphify snapshot: 50 MB soft limit (configurable).
 - Manifest is generated; never edit it by hand.

@@ -99,7 +99,7 @@ test('loadMemorySettings falls back to defaults', () => {
     const { settings, exists } = loadMemorySettings(root);
     assert.equal(exists, false);
     assert.equal(settings.distill.autoApply, 'conflicts-only');
-    assert.equal(settings.distill.maxFileLines, 200);
+    assert.equal(settings.distill.maxFileLines, 300);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -116,7 +116,7 @@ test('loadMemorySettings merges partial settings', () => {
     );
     const { settings } = loadMemorySettings(root);
     assert.equal(settings.distill.autoApply, 'ask-all');
-    assert.equal(settings.distill.maxFileLines, 200);
+    assert.equal(settings.distill.maxFileLines, 300);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

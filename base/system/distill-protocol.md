@@ -53,7 +53,7 @@ Conflicting entries are never applied automatically. See `conflict-policy.md`.
 
 ## Step 5 — Apply
 Write accepted changes only. Update `updated` in each touched file.
-Regenerate `manifest.json`. Keep each file under 200 lines; if it grows past
+Regenerate `manifest.json`. Keep each file under 300 lines; if it grows past
 that, propose a split instead of appending endlessly.
 
 ## Step 6 — Clean up

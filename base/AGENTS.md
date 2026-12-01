@@ -16,14 +16,14 @@ Project rule > department rule > global rule.
 - If the user says "make it permanent", log the note tagged `permanent-candidate`. Do not write to canonical files.
 - Persistent writes happen only during distillation.
 - Exception for imports: a new file staged under `_import/` may be written once to a target that does not exist, marked `source: import` in its frontmatter. If the target exists or the content looks similar, write a proposal instead.
-- Board cards, calendar entries, routines and quick notes are the user's working list, not canonical memory. During a conversation you may create, update and complete them with `board_*`, `routine_*` and `quick_note_*`. Ask one short question when the date, repetition or project is unclear. Canonical files stay under the distillation rule.
+- Board cards, routines (their dates also appear in the calendar) and quick notes are the user's working list, not canonical memory. During a conversation you may create, update and complete them with `board_*`, `routine_*` and `quick_note_*`. Ask one short question when the date, repetition or project is unclear. Canonical files stay under the distillation rule.
 - When a project folder moved, call `project_relocate` with the slug and the new path. Do not create the project again.
 - Never clone, pull, commit or push a project repository. Only the memory repository is written. When a project is missing on this machine, use `project_info`, tell the user the repository and ask where to clone it; the IDE or CLI does the clone.
 
 ## What to log (without being asked)
 Log only lasting knowledge:
 - a department rule, a project decision, a solved bug (with cause and fix), an open task, a project overview change, or an explicit "make it permanent".
-- Use `kind`: `rule`, `decision`, `bug`, `task`, `fact`, `correction`, `preference`.
+- Use `kind` for lasting notes: `rule`, `decision`, `bug`, `task`, `fact`, `correction`, `preference`. `memory_log` also accepts `note`, `done`, `board` and `routine` for working-list and status traces; those are not canonical memory.
 
 Never log: chat, greetings, one-off commands, debugging steps, code blocks, file dumps, git history, secrets, or anything already present in the inbox or in canonical memory. The logger skips duplicates on its own; do not retry with different wording.
 

@@ -5,9 +5,9 @@
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-3b82f6?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![MCP](https://img.shields.io/badge/MCP-27%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
+[![MCP](https://img.shields.io/badge/MCP-28%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0.2-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.3-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -216,6 +216,7 @@ Verify with the agent: **“call memory_index”** — it should return the memo
 | `graph_summary` | Stored Graphify report for a project. |
 | `board_add` | Add a card with an optional start date, due date, time, priority and project. |
 | `board_list` | List cards, filtered by status, project or department. |
+| `board_today` | Due and overdue cards plus today's routines; the dashboard Today view. |
 | `board_update` | Update or complete a card by id or unique title match. |
 | `routine_add` | Add a daily, weekly, monthly or one-time routine. |
 | `routine_list` | List active routines. |
@@ -225,13 +226,24 @@ Verify with the agent: **“call memory_index”** — it should return the memo
 | `quick_note_list` | List recent quick notes. |
 | `project_relocate` | Point an existing project at a new local folder after it moved. |
 
-Twenty-seven tools in total. Board, routine, calendar and quick-note tools edit
+Twenty-eight tools in total. Board, routine, calendar and quick-note tools edit
 the working list, not canonical memory. Data and import tools stay read-only
 for canonical memory: the agent proposes, you approve in the dashboard.
 
 `project_scan` derives the slug, name, goal, stack (Node, TypeScript, PHP, Python,
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
+
+### What's new in 1.0.3
+
+- **Today over MCP.** The new `board_today` tool returns due and overdue cards
+  plus today's routines, matching the dashboard Today panel.
+- **One base standard.** The 300-line split suggestion is used everywhere; an
+  older stored 200 value is migrated on startup.
+- **Clearer write rules.** Working-list tools are explicitly separate from
+  canonical memory; the `kind` list and calendar wording are clarified.
+- **Dead config removed.** Unused routine task arrays are gone from the template
+  and are cleaned from existing settings.
 
 ### What's new in 1.0.2
 
@@ -319,7 +331,7 @@ machine config, and runs `graphify update` when Graphify is available.
   when a newer release exists.
 - **Responsive layout** down to 600 px, visible 16 px icons, explicit button
   styles and consistent empty states.
-- **27 MCP tools**, 281 unit and integration tests, an end-to-end walkthrough,
+- **28 MCP tools**, 283 unit and integration tests, an end-to-end walkthrough,
   lint and a standalone Windows build.
 
 ---
@@ -393,8 +405,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.0.2-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.0.2.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.0.3-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.0.3.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
 The dashboard checks GitHub Releases every six hours (cached) and **Settings → Updates**
 has **Check now**. When a newer release exists, **Download and install** fetches the
@@ -406,8 +418,8 @@ code-signed yet, so SmartScreen may warn.
 Publishing a release:
 
 ```powershell
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -529,11 +541,11 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.2
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.3
 </p>
 
 <p align="center">
-  🟢 Node 20+ &nbsp;·&nbsp; ⚡ Fastify 5 &nbsp;·&nbsp; ⚛️ React 19 &nbsp;·&nbsp; 🔌 MCP 27 tools
+  🟢 Node 20+ &nbsp;·&nbsp; ⚡ Fastify 5 &nbsp;·&nbsp; ⚛️ React 19 &nbsp;·&nbsp; 🔌 MCP 28 tools
 </p>
 
 <p align="center">

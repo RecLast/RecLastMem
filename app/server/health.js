@@ -18,7 +18,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 const REQUIRED_KEYS = ['type', 'scope', 'owner', 'status', 'updated'];
-const FALLBACK_SETTINGS = { maxFileLines: 200, snapshotMaxMb: 50, inboxMaxLines: 500 };
+const FALLBACK_SETTINGS = { maxFileLines: 300, snapshotMaxMb: 50, inboxMaxLines: 500 };
 
 function readSettings(root) {
   const file = path.join(root, 'system', 'settings.json');

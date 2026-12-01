@@ -22,6 +22,8 @@ during distillation.
 
 ## 3. Write permissions
 - Agents write only to `inbox/` (daily notes) and `proposals/` (distill output).
+  Working-list tools (`board_*`, `routine_*`, `quick_note_*`) are a separate
+  surface; they never touch canonical files.
 - Canonical files (`system/`, `departments/`, `projects/`) change only through
   distillation, and never lose existing content without an explicit decision.
 - This rule is fixed. It is not configurable.
@@ -59,8 +61,8 @@ a proposal and waits for user approval. Imported data (CSV, JSON, JSONL) stays
 under `data/` and is changed only through the data approval flow.
 
 ## 10. Working list
-Board cards, calendar entries, routines and quick notes are not canonical
-memory. Agents may create, update and complete them during a conversation when
-the user asks. Missing date, repetition or project is clarified with one short
-question. Facts worth keeping are still written to the daily inbox and become
-permanent only through distillation.
+Board cards and routines (their dates also appear in the calendar) and quick
+notes are not canonical memory. Agents may create, update and complete them
+during a conversation when the user asks. Missing date, repetition or project
+is clarified with one short question. Facts worth keeping are still written to
+the daily inbox and become permanent only through distillation.

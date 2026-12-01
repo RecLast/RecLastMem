@@ -66,6 +66,37 @@ test('ensureGeneralSettings keeps existing values', async () => {
   }
 });
 
+test('ensureGeneralSettings upgrades the old 200-line default', async () => {
+  const { parent, root } = await tempRoot();
+  try {
+    writeSettings(root, {
+      general: { language: 'tr', theme: 'dark', alerts: 'popup' },
+      distill: { autoApply: 'conflicts-only', confirmConflicts: true, maxFileLines: 200 },
+      routines: {
+        daily: { enabled: false, time: '03:00', tasks: ['manifest', 'health'] },
+        weekly: { enabled: false, day: 'sunday', time: '04:00', tasks: ['backup'] },
+      },
+    });
+
+    const settings = await ensureGeneralSettings({
+      memoryRoot: root,
+      config: { port: 47831 },
+      saveConfig: () => {},
+    });
+
+    assert.equal(settings.distill.maxFileLines, 300);
+    assert.equal(settings.distill.autoApply, 'conflicts-only');
+    assert.equal(settings.routines.daily.tasks, undefined);
+    assert.equal(settings.routines.daily.time, '03:00');
+    assert.equal(settings.routines.weekly.day, 'sunday');
+    const stored = readSettings(root);
+    assert.equal(stored.distill.maxFileLines, 300);
+    assert.equal(stored.routines.daily.tasks, undefined);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test('ensureGeneralSettings migrates language and theme out of the machine config', async () => {
   const { parent, root } = await tempRoot();
   try {

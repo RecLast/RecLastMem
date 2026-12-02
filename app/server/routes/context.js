@@ -180,7 +180,7 @@ export function createRouteContext(ctx) {
     createGraphify({
       memoryRoot,
       settings: state.settings,
-      projectPaths: state.config.projectPaths ?? {},
+      projectPaths: () => state.config.projectPaths ?? {},
       logger,
     });
 

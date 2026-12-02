@@ -132,7 +132,7 @@ async function main() {
   const graphify = createGraphify({
     memoryRoot: config.memoryRoot,
     settings,
-    projectPaths: config.projectPaths ?? {},
+    projectPaths: () => config.projectPaths ?? {},
     logger,
   });
   const tasks = createTasks({

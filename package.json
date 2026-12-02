@@ -1,6 +1,6 @@
 {
   "name": "reclastmem",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "description": "Local-first memory system for AI coding agents.",
   "license": "AGPL-3.0-only",

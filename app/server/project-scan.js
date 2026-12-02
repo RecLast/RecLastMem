@@ -182,12 +182,27 @@ export async function scanProject({
     graphifyResult = { skipped: true, reason: 'graphify-unavailable' };
   } else {
     try {
-      const detection = await graphify.detect();
-      if (!detection.available) {
-        graphifyResult = { skipped: true, reason: 'graphify-not-installed' };
-      } else {
-        const meta = await graphify.update({ slug });
-        graphifyResult = { ok: true, meta };
+      let detection = await graphify.detect();
+      if (!detection.available && typeof graphify.install === 'function') {
+        // A first scan should bootstrap the optional code map instead of
+        // requiring a separate visit to the Code map page.
+        try {
+          detection = (await graphify.install()).detection;
+        } catch (error) {
+          graphifyResult = {
+            skipped: true,
+            reason: 'graphify-install-failed',
+            error: error.message,
+          };
+        }
+      }
+      if (!graphifyResult) {
+        if (!detection.available) {
+          graphifyResult = { skipped: true, reason: 'graphify-not-installed' };
+        } else {
+          const meta = await graphify.update({ slug });
+          graphifyResult = { ok: true, meta };
+        }
       }
     } catch (error) {
       graphifyResult = { ok: false, error: error.message };

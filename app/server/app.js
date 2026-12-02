@@ -227,7 +227,7 @@ export function createApp({
       graphify: createGraphify({
         memoryRoot,
         settings: state.settings,
-        projectPaths: state.config.projectPaths ?? {},
+        projectPaths: () => state.config.projectPaths ?? {},
         logger,
       }),
       saveProjectPath: persistProjectPath,

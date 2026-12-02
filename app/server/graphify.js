@@ -9,6 +9,9 @@ import { parseJson } from './json.js';
 
 const execFileAsync = promisify(execFile);
 
+const GRAPHIFY_PYTHON = '3.13';
+const GRAPHIFY_PACKAGE = 'graphifyy==0.9.124';
+
 const DEFAULT_GRAPHIFY_CANDIDATES =
   process.platform === 'win32'
     ? ['graphify', path.join(os.homedir(), '.local', 'bin', 'graphify.exe')]
@@ -28,6 +31,14 @@ export class GraphifyError extends Error {
 }
 
 const SNAPSHOT_FILES = ['graph.json', 'GRAPH_REPORT.md'];
+
+function isMissingRuntime(error) {
+  const text = `${error?.message ?? ''} ${error?.stderr ?? ''}`;
+  return (
+    error?.code === 'ENOENT' ||
+    /did not find executable|python\.exe|not found|cannot find|bulunamad/i.test(text)
+  );
+}
 
 async function probe(command, args = ['--version'], runner = execFileAsync) {
   try {
@@ -61,11 +72,15 @@ export function createGraphify({
     return [...new Set([resolvedCommand, ...candidateCommands])];
   }
 
+  function currentProjectPaths() {
+    return typeof projectPaths === 'function' ? projectPaths() ?? {} : projectPaths;
+  }
+
   function probeCommand(command) {
     return probe(command, ['--version'], runCommand);
   }
   function projectConfig(slug) {
-    const codePath = projectPaths[slug];
+    const codePath = currentProjectPaths()[slug];
     if (!codePath) {
       throw new GraphifyError(`project ${slug} has no code path`, 'project-not-found');
     }
@@ -161,12 +176,28 @@ export function createGraphify({
         );
       }
       try {
-        await runCommand(uv, ['tool', 'install', '--force', 'graphifyy'], {
-          encoding: 'utf8',
-          windowsHide: true,
-          timeout: 10 * 60_000,
-          maxBuffer: 16 * 1024 * 1024,
-        });
+        // Pin both sides: a moving uv-managed Python path is what broke the
+        // old graphify shim. Recreate the tool with an explicit Python.
+        try {
+          await runCommand(uv, ['python', 'install', GRAPHIFY_PYTHON], {
+            encoding: 'utf8',
+            windowsHide: true,
+            timeout: 10 * 60_000,
+            maxBuffer: 16 * 1024 * 1024,
+          });
+        } catch {
+          // uv tool install can still resolve Python itself.
+        }
+        await runCommand(
+          uv,
+          ['tool', 'install', '--force', '--python', GRAPHIFY_PYTHON, GRAPHIFY_PACKAGE],
+          {
+            encoding: 'utf8',
+            windowsHide: true,
+            timeout: 10 * 60_000,
+            maxBuffer: 16 * 1024 * 1024,
+          },
+        );
       } catch (error) {
         const detail = error.stderr?.trim() || error.message;
         throw new GraphifyError(`graphify install failed: ${detail}`, 'install-failed');
@@ -200,32 +231,41 @@ export function createGraphify({
     async update({ slug }) {
       const project = projectConfig(slug);
       let lastError = null;
-      for (const command of candidates()) {
-        try {
-          await runCommand(command, ['update', project.codePath], {
-            cwd: project.codePath,
-            encoding: 'utf8',
-            windowsHide: true,
-            timeout: 10 * 60_000,
-            maxBuffer: 16 * 1024 * 1024,
-          });
-          resolvedCommand = command;
-          lastError = null;
-          break;
-        } catch (error) {
-          lastError = error;
-          // Only fall through when the command itself is missing; a failed
-          // update must not be retried with a different binary.
-          if (error.code !== 'ENOENT') {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        lastError = null;
+        for (const command of candidates()) {
+          try {
+            await runCommand(command, ['update', project.codePath], {
+              cwd: project.codePath,
+              encoding: 'utf8',
+              windowsHide: true,
+              timeout: 10 * 60_000,
+              maxBuffer: 16 * 1024 * 1024,
+            });
+            resolvedCommand = command;
+            lastError = null;
             break;
+          } catch (error) {
+            lastError = error;
+            // Try the next absolute candidate only when the binary is missing;
+            // a real update failure is reported as is.
+            if (error.code !== 'ENOENT') {
+              break;
+            }
           }
         }
+        if (!lastError) {
+          return snapshot({ slug, codePath: project.codePath });
+        }
+        if (attempt === 0 && isMissingRuntime(lastError)) {
+          logger?.warn('graphify runtime is missing; reinstalling pinned tool');
+          await this.install();
+          continue;
+        }
+        break;
       }
-      if (lastError) {
-        const detail = lastError.stderr?.trim() || lastError.message;
-        throw new GraphifyError(`graphify update failed: ${detail}`, 'update-failed');
-      }
-      return snapshot({ slug, codePath: project.codePath });
+      const detail = lastError?.stderr?.trim() || lastError?.message || 'unknown error';
+      throw new GraphifyError(`graphify update failed: ${detail}`, 'update-failed');
     },
 
     /** Copies the stored snapshot back into the project's graphify-out folder. */
@@ -252,7 +292,7 @@ export function createGraphify({
     async status() {
       const detection = await this.detect();
       const projects = [];
-      for (const [slug, codePath] of Object.entries(projectPaths)) {
+      for (const [slug, codePath] of Object.entries(currentProjectPaths())) {
         const dir = snapshotDir(slug);
         const metaRaw = await readIfExists(path.join(dir, 'meta.json'));
         let meta = null;

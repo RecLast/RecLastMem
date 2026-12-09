@@ -49,22 +49,32 @@ try {
 console.log(`downloading uv ${VERSION}…`);
 const zipPath = path.join(os.tmpdir(), `uv-${VERSION}.zip`);
 const extractDir = path.join(os.tmpdir(), `uv-${VERSION}-extract`);
-const response = await fetch(URL, { redirect: 'follow' });
+const response = await fetch(URL, {
+  redirect: 'follow',
+  headers: { 'User-Agent': 'RecLastMem-build' },
+});
 if (!response.ok) {
   throw new Error(`uv download failed with HTTP ${response.status}`);
 }
 fs.writeFileSync(zipPath, Buffer.from(await response.arrayBuffer()));
 fs.rmSync(extractDir, { recursive: true, force: true });
-execFileSync(
-  'powershell.exe',
-  [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
-  ],
-  { stdio: 'inherit' },
-);
+fs.mkdirSync(extractDir, { recursive: true });
+// Windows bsdtar extracts zip files and is present on the GitHub runner; fall
+// back to PowerShell on older Windows images.
+try {
+  execFileSync('tar.exe', ['-xf', zipPath, '-C', extractDir], { stdio: 'inherit' });
+} catch {
+  execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
+    ],
+    { stdio: 'inherit' },
+  );
+}
 const extracted = fs
   .readdirSync(extractDir, { recursive: true })
   .map(String)

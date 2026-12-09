@@ -24,6 +24,29 @@ function managedGraphify() {
   return path.join(toolsRoot(), 'bin', 'graphify.exe');
 }
 
+/**
+ * uv creates a junction such as cpython-3.13-... -> cpython-3.13.15-...
+ * Windows can refuse to query through that junction (os error 448), so use
+ * the real versioned interpreter directory when it exists.
+ */
+function managedPythonExecutable() {
+  const root = path.join(toolsRoot(), 'python');
+  try {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^cpython-3\.13(\.|$)/.test(entry.name)) {
+        continue;
+      }
+      const candidate = path.join(root, entry.name, 'python.exe');
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  } catch {
+    // No managed Python yet.
+  }
+  return null;
+}
+
 function uvEnvironment() {
   return {
     ...process.env,
@@ -208,24 +231,11 @@ export function createGraphify({
           'uv-missing',
         );
       }
-      try {
-        // Pin both sides: a moving uv-managed Python path is what broke the
-        // old graphify shim. Recreate the tool with an explicit Python.
-        await fsp.mkdir(toolsRoot(), { recursive: true });
-        try {
-          await runCommand(uv, ['python', 'install', GRAPHIFY_PYTHON], {
-            encoding: 'utf8',
-            windowsHide: true,
-            timeout: 10 * 60_000,
-            maxBuffer: 16 * 1024 * 1024,
-            env: uvEnvironment(),
-          });
-        } catch {
-          // uv tool install can still resolve Python itself.
-        }
-        await runCommand(
+      await fsp.mkdir(toolsRoot(), { recursive: true });
+      const installTool = (python) =>
+        runCommand(
           uv,
-          ['tool', 'install', '--force', '--python', GRAPHIFY_PYTHON, GRAPHIFY_PACKAGE],
+          ['tool', 'install', '--force', '--python', python, GRAPHIFY_PACKAGE],
           {
             encoding: 'utf8',
             windowsHide: true,
@@ -234,6 +244,27 @@ export function createGraphify({
             env: uvEnvironment(),
           },
         );
+
+      try {
+        // Prefer the user's existing Python. A managed Python directory can be
+        // a reparse point on Windows and uv then fails with os error 448.
+        try {
+          await installTool('python');
+        } catch {
+          // No usable system Python; fall back to a pinned managed one.
+          try {
+            await runCommand(uv, ['python', 'install', '--reinstall', GRAPHIFY_PYTHON], {
+              encoding: 'utf8',
+              windowsHide: true,
+              timeout: 10 * 60_000,
+              maxBuffer: 16 * 1024 * 1024,
+              env: uvEnvironment(),
+            });
+          } catch {
+            // The tool install below reports the useful error.
+          }
+          await installTool(managedPythonExecutable() ?? GRAPHIFY_PYTHON);
+        }
       } catch (error) {
         const detail = error.stderr?.trim() || error.message;
         throw new GraphifyError(`graphify install failed: ${detail}`, 'install-failed');

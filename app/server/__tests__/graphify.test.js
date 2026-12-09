@@ -39,7 +39,7 @@ test('install runs uv and refreshes detection', async () => {
       'install',
       '--force',
       '--python',
-      '3.13',
+      'python',
       'graphifyy==0.9.124',
     ]);
   } finally {
@@ -97,7 +97,7 @@ test('update repairs a missing runtime and retries once', async () => {
 
     const meta = await service.update({ slug: 'demo' });
     assert.equal(updateCalls, 2);
-    assert.equal(installCalls, 2);
+    assert.equal(installCalls, 1);
     assert.equal(meta.nodes, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

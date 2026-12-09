@@ -3,6 +3,7 @@ inbox/
 proposals/
 _import/
 .distill.lock
+system/map.json
 
 # Attachments stay out of git; they are included in the zip export instead.
 tasks/quick/attachments/

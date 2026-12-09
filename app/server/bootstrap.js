@@ -34,6 +34,17 @@ function ensureDirectories(root) {
   fs.mkdirSync(path.join(root, 'proposals'), { recursive: true });
 }
 
+/** New template files that existing memory roots should receive on upgrade. */
+function ensureRootGuides(root, baseDir) {
+  for (const name of ['README.md']) {
+    const source = path.join(baseDir, name);
+    const target = path.join(root, name);
+    if (fs.existsSync(source) && !fs.existsSync(target)) {
+      fs.copyFileSync(source, target);
+    }
+  }
+}
+
 function ensureSettings(root) {
   const settingsPath = path.join(root, 'system', 'settings.json');
   const examplePath = path.join(root, 'system', 'settings.example.json');
@@ -48,7 +59,7 @@ function ensureSettings(root) {
  * Staged imports must never be committed. Older memory roots do not have the
  * line yet, so it is appended once instead of replacing their .gitignore.
  */
-function ensureImportIgnore(root) {
+function ensureGeneratedIgnores(root) {
   const file = path.join(root, '.gitignore');
   let text = '';
   try {
@@ -56,11 +67,14 @@ function ensureImportIgnore(root) {
   } catch {
     text = '';
   }
-  if (/^_import\/$/m.test(text)) {
+  const missing = ['_import/', 'system/map.json'].filter(
+    (entry) => !new RegExp(`^${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm').test(text),
+  );
+  if (missing.length === 0) {
     return;
   }
   const prefix = text.length > 0 && !text.endsWith('\n') ? '\n' : '';
-  fs.writeFileSync(file, `${text}${prefix}_import/\n`, 'utf8');
+  fs.writeFileSync(file, `${text}${prefix}${missing.join('\n')}\n`, 'utf8');
 }
 
 /**
@@ -87,8 +101,9 @@ export async function ensureMemoryRoot({ root, baseDir, logger } = {}) {
   }
 
   ensureDirectories(root);
+  ensureRootGuides(root, baseDir);
   const settingsCreated = ensureSettings(root);
-  ensureImportIgnore(root);
+  ensureGeneratedIgnores(root);
   const manifest = await writeManifest(root);
 
   let gitInitialized = false;

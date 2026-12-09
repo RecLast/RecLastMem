@@ -7,7 +7,7 @@
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-28%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.1.0-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.1.1-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -234,6 +234,19 @@ for canonical memory: the agent proposes, you approve in the dashboard.
 `project_scan` derives the slug, name, goal, stack (Node, TypeScript, PHP, Python,
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
+
+### What's new in 1.1.1
+
+- **Graphify installs with the system Python.** If the uv-managed Python is a
+  Windows reparse point (os error 448), the installer now falls back to the
+  user's Python instead of failing before the first code map.
+- **README reaches existing memories.** `base/README.md` is copied into an
+  existing memory root on startup when it is missing, not only on a full reset.
+- **Code map details.** Nodes are coloured by community; the side panel shows
+  the source file/line, type and clickable connections.
+- **Weekly option restored.** Daily and weekly distillation sit side by side in
+  Routines again; weekly stays locked until GitHub and a memory repository are
+  selected.
 
 ### What's new in 1.1.0
 
@@ -470,8 +483,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.1.0-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.1.0.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.1.1-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.1.1.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
 The dashboard checks GitHub Releases every six hours (cached) and **Settings → Updates**
 has **Check now**. When a newer release exists, **Download and install** fetches the
@@ -483,8 +496,8 @@ code-signed yet, so SmartScreen may warn.
 Publishing a release:
 
 ```powershell
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -606,7 +619,7 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.1.0
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.1.1
 </p>
 
 <p align="center">

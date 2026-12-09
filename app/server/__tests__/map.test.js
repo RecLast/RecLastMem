@@ -99,6 +99,65 @@ test('memory map resolves wikilinks and depends_on into edges', async () => {
   }
 });
 
+test('a project links to its primary and secondary departments, facets stay inside the project', async () => {
+  const ctx = setup();
+  try {
+    fs.mkdirSync(path.join(ctx.root, 'departments', 'design'), { recursive: true });
+    fs.writeFileSync(
+      path.join(ctx.root, 'departments', 'design', '_base.md'),
+      '---\ntype: rules\nscope: department\nowner: design\n---\n\n# Design\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ctx.root, 'projects', 'demo', 'index.md'),
+      '---\ntype: index\nscope: project\nowner: demo\nname: Demo\ndepartment: software\nalso: [design]\n---\n\n# Demo\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ctx.root, 'projects', 'demo', 'design.md'),
+      '---\ntype: summary\nscope: project\nowner: demo\nfacet: design\n---\n\n# Demo design\n',
+      'utf8',
+    );
+
+    const map = await ctx.service.memoryMap();
+    const pairs = map.edges.map((edge) => `${edge.from}->${edge.to}`);
+    assert.ok(pairs.includes('projects/demo/index->departments/software/_base'));
+    assert.ok(pairs.includes('projects/demo/index->departments/design/_base'));
+    assert.ok(map.nodes.some((node) => node.id === 'projects/demo/design'));
+    assert.ok(
+      !pairs.some((pair) => pair.startsWith('projects/demo/design->departments/')),
+      'a facet has no automatic department edge',
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
+test('legacy departments and frontmatter links become map edges', async () => {
+  const ctx = setup();
+  try {
+    fs.mkdirSync(path.join(ctx.root, 'departments', 'design'), { recursive: true });
+    fs.writeFileSync(
+      path.join(ctx.root, 'departments', 'design', '_base.md'),
+      '---\ntype: rules\nscope: department\nowner: design\n---\n\n# Design\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ctx.root, 'projects', 'demo', 'index.md'),
+      '---\ntype: index\nscope: project\nowner: demo\nname: Demo\ndepartments: [software, design]\nlinks: ["[[system/rules]]"]\n---\n\n# Demo\n',
+      'utf8',
+    );
+
+    const map = await ctx.service.memoryMap();
+    const pairs = map.edges.map((edge) => `${edge.from}->${edge.to}`);
+    assert.ok(pairs.includes('projects/demo/index->departments/software/_base'));
+    assert.ok(pairs.includes('projects/demo/index->departments/design/_base'));
+    assert.ok(pairs.includes('projects/demo/index->system/rules'));
+  } finally {
+    ctx.close();
+  }
+});
+
 test('memory map skips archived and template folders', async () => {
   const ctx = setup();
   try {

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -18,6 +18,7 @@ import { parseJson } from './json.js';
 import { writeManifest } from './manifest.js';
 import { registerMcpRoute } from './mcp-http.js';
 import { runMcpSelfTest } from './mcp-self-test.js';
+import { openFolder } from './native-open.js';
 import { createMemoryService } from './memory-tools.js';
 import { createDataService } from './data/service.js';
 import { createBoardService } from './board.js';
@@ -78,6 +79,9 @@ export function createApp({
   updateChecker,
 }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
+  // Agent runs can take minutes; Node's default request timeout would cut the
+  // import request off while the CLI is still working.
+  app.server.requestTimeout = 0;
 
   // Slow requests are the first clue when a tab hangs: 300 ms warns, 1 s errors.
   app.addHook('onRequest', async (request) => {
@@ -89,9 +93,8 @@ export function createApp({
     }
     const ms = Number(process.hrtime.bigint() - request.startTime) / 1e6;
     const line = `${request.method} ${request.url} ${Math.round(ms)}ms ${reply.statusCode}`;
-    if (ms > 1000) {
-      logger?.error(`slow api ${line}`);
-    } else if (ms > 300) {
+    // A long-running request that still returned 200 is slow, not broken.
+    if (ms > 300) {
       logger?.warn(`slow api ${line}`);
     }
   });
@@ -142,14 +145,23 @@ export function createApp({
     openExternal:
       openExternal ??
       (async (target, kind = 'uri') => {
-        if (kind === 'folder' && !fs.existsSync(target)) {
-          throw new Error(`folder not found: ${target}`);
-        }
         if (kind === 'folder') {
-          execFile('explorer.exe', [target], { windowsHide: true }, () => {});
-        } else {
-          execFile('cmd', ['/c', 'start', '', target], { windowsHide: true }, () => {});
+          await openFolder(target);
+          return;
         }
+        // Do not pass user-controlled URLs through cmd.exe: '&' and similar
+        // characters would be interpreted as shell syntax. rundll32 opens the
+        // protocol handler with the URL as a single argument.
+        await new Promise((resolve, reject) => {
+          const command = process.platform === 'win32' ? 'rundll32' : 'xdg-open';
+          const args =
+            process.platform === 'win32'
+              ? ['url.dll,FileProtocolHandler', target]
+              : [target];
+          const child = spawn(command, args, { windowsHide: true, stdio: 'ignore' });
+          child.on('error', reject);
+          child.on('spawn', resolve);
+        });
       }),
     clients,
     runSelfTest: selfTest ?? runMcpSelfTest,

@@ -143,6 +143,36 @@ test('refuses a source folder inside the memory root', async () => {
   }
 });
 
+test('stages images and copies them into data/assets', async () => {
+  const root = tempRoot();
+  const source = path.join(root, 'source');
+  fs.mkdirSync(path.join(source, 'maskot'), { recursive: true });
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  fs.writeFileSync(path.join(source, 'maskot', 'mascot.png'), bytes);
+  const memoryRoot = path.join(root, 'memory');
+  fs.mkdirSync(memoryRoot, { recursive: true });
+  const ingest = createIngestService({ memoryRoot, dataService: null });
+  try {
+    const result = await ingest.scan({ sourcePath: source });
+    assert.equal(result.counts.images, 1);
+    const manifest = await ingest.manifest(result.batch);
+    const image = manifest.files.find((file) => file.path.endsWith('mascot.png'));
+    assert.equal(image.kind, 'image');
+    assert.equal(image.quarantine, false);
+
+    const asset = await ingest.importImage({ batch: result.batch, file: 'maskot/mascot.png' });
+    assert.equal(asset.path, `data/assets/${result.batch}/maskot/mascot.png`);
+    assert.deepEqual(fs.readFileSync(path.join(memoryRoot, asset.path)), bytes);
+    const updated = await ingest.manifest(result.batch);
+    assert.equal(
+      updated.files.find((file) => file.path.endsWith('mascot.png')).importedAsset,
+      asset.path,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('refuses a quarantined data file', async () => {
   const root = tempRoot();
   const source = path.join(root, 'source');

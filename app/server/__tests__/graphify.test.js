@@ -11,6 +11,7 @@ test('install runs uv and refreshes detection', async () => {
     const calls = [];
     const service = createGraphify({
       memoryRoot: root,
+      managedCommand: null,
       candidateCommands: ['graphify'],
       uvCommands: ['uv'],
       runCommand: async (command, args) => {
@@ -61,6 +62,7 @@ test('update repairs a missing runtime and retries once', async () => {
     let installCalls = 0;
     const service = createGraphify({
       memoryRoot: root,
+      managedCommand: null,
       projectPaths: { demo: project },
       candidateCommands: ['graphify'],
       uvCommands: ['uv'],
@@ -108,6 +110,7 @@ test('detect falls back when graphify is not on PATH', async () => {
     const calls = [];
     const service = createGraphify({
       memoryRoot: root,
+      managedCommand: null,
       candidateCommands: ['graphify', 'C:/tools/graphify.exe'],
       runCommand: async (command) => {
         calls.push(command);

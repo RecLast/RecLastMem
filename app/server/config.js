@@ -146,7 +146,7 @@ export function saveMachineConfig(dirs, config) {
 const SETTINGS_FALLBACK = {
   version: 1,
   general: { language: 'en', theme: 'dark', alerts: 'popup' },
-  distill: { autoApply: 'conflicts-only', confirmConflicts: true, maxFileLines: 300 },
+  distill: { autoApply: 'conflicts-only', confirmConflicts: true, maxFileLines: 4000 },
   llm: { backend: 'none', timeoutSeconds: 300 },
   routines: {},
   projects: [],

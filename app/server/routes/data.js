@@ -3,10 +3,78 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { DataError } from '../data/error.js';
+import { resolveInside } from '../paths.js';
+
+const ASSET_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp']);
+const ASSET_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+};
 
 /** Tabular data sets (CSV, JSON, JSONL) and their proposals. */
 export function registerDataRoutes(app, c) {
-  const { guard, dirs, data } = c;
+  const { guard, dirs, data, memoryRoot } = c;
+
+  function listAssets() {
+    const root = path.join(memoryRoot, 'data', 'assets');
+    if (!fs.existsSync(root)) {
+      return [];
+    }
+    const assets = [];
+    const walk = (current) => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        if (entry.name.startsWith('.')) {
+          continue;
+        }
+        const absolute = path.join(current, entry.name);
+        if (entry.isDirectory()) {
+          walk(absolute);
+          continue;
+        }
+        const extension = path.extname(entry.name).toLowerCase();
+        if (!ASSET_EXTENSIONS.has(extension)) {
+          continue;
+        }
+        const info = fs.statSync(absolute);
+        assets.push({
+          path: path.relative(memoryRoot, absolute).replace(/\\/g, '/'),
+          name: entry.name,
+          size: info.size,
+          updatedAt: info.mtime.toISOString(),
+        });
+      }
+    };
+    walk(root);
+    return assets.sort((left, right) => left.path.localeCompare(right.path));
+  }
+
+  app.get(
+    '/api/data/assets',
+    guard(async () => ({ assets: listAssets() })),
+  );
+
+  app.get(
+    '/api/data/asset',
+    guard(async (request, reply) => {
+      const relative = String(request.query?.path ?? '').replace(/\\/g, '/');
+      if (!/^data\/assets\/[^/].+/i.test(relative)) {
+        return reply.code(400).send({ error: 'invalid-path' });
+      }
+      const absolute = resolveInside(memoryRoot, relative);
+      if (!fs.existsSync(absolute)) {
+        return reply.code(404).send({ error: 'not-found' });
+      }
+      const extension = path.extname(absolute).toLowerCase();
+      return reply
+        .type(ASSET_MIME[extension] ?? 'application/octet-stream')
+        .send(fs.createReadStream(absolute));
+    }),
+  );
 
   app.get(
     '/api/data',

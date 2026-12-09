@@ -257,7 +257,7 @@ test('reset requires the confirmation phrase', async () => {
     assert.ok(fs.existsSync(path.join(ctx.dirs.backupsDir)));
     assert.match(
       fs.readFileSync(path.join(ctx.root, 'AGENTS.md'), 'utf8'),
-      /Board cards, routines \(their dates also appear in the calendar\)/,
+      /Board cards, routines and quick notes/,
     );
     assert.match(
       fs.readFileSync(path.join(ctx.root, 'CLAUDE.md'), 'utf8'),
@@ -276,6 +276,12 @@ test('full reset empties every working list and restores the base', async () => 
       url: '/api/settings/general',
 
       payload: { language: 'tr', theme: 'light' },
+    });
+    await ctx.client.inject({
+      method: 'PUT',
+      url: '/api/machine-config',
+
+      payload: { config: { projectPaths: { demo: 'D:\\demo' } } },
     });
     await ctx.client.inject({
       method: 'POST',
@@ -313,6 +319,8 @@ test('full reset empties every working list and restores the base', async () => 
     assert.equal(routines.json().routines.length, 0);
     const quick = await ctx.client.inject({ method: 'GET', url: '/api/quick' });
     assert.equal(quick.json().notes.length, 0);
+    const machine = await ctx.client.inject({ method: 'GET', url: '/api/machine-config' });
+    assert.deepEqual(machine.json().config.projectPaths ?? {}, {});
 
     assert.equal(fs.existsSync(path.join(ctx.root, 'tasks')), false);
     assert.equal(fs.existsSync(path.join(ctx.root, 'data', 'demo')), false);
@@ -341,6 +349,55 @@ test('health checkup returns the report', async () => {
     });
     assert.equal(response.statusCode, 200);
     assert.equal(typeof response.json().summary.files, 'number');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('an import proposal is readable without a frozen inbox batch', async () => {
+  const ctx = await setup();
+  try {
+    const batch = '2026-12-08-900';
+    fs.mkdirSync(path.join(ctx.root, 'proposals'), { recursive: true });
+    fs.writeFileSync(
+      path.join(ctx.root, 'proposals', `${batch}.json`),
+      JSON.stringify({
+        batch,
+        createdAt: new Date().toISOString(),
+        status: 'pending',
+        changes: [
+          {
+            action: 'create',
+            target: 'projects/demo/imported.md',
+            anchor: null,
+            content: '# Imported\n',
+            reason: 'imported file',
+            sources: ['_import/batch/a.md'],
+            conflict: null,
+          },
+          {
+            action: 'append',
+            target: 'projects/demo/index.md',
+            anchor: '## Goal',
+            content: '- Imported note.',
+            reason: 'append note',
+            sources: ['_import/batch/a.md'],
+            conflict: null,
+          },
+        ],
+      }),
+    );
+
+    const response = await ctx.client.inject({
+      method: 'GET',
+      url: `/api/distill/${batch}`,
+    });
+    assert.equal(response.statusCode, 200);
+    const body = response.json();
+    assert.equal(body.proposal.changes.length, 2);
+    assert.equal(body.file, null);
+    assert.equal(body.contexts[1].exists, true);
+    assert.match(body.contexts[1].section, /## Goal/);
   } finally {
     await ctx.close();
   }

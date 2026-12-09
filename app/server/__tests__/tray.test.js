@@ -46,9 +46,8 @@ test('starts the branded tray executable with the service details', async () => 
       '4321',
       '--memory-root',
       'C:\\memory',
-      '--token',
-      'secret-token',
     ]);
+    assert.equal(record[0].options.env.RECLASTMEM_TRAY_TOKEN, 'secret-token');
     assert.equal(record[0].options.windowsHide, true);
     await tray.close();
   } finally {

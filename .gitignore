@@ -29,12 +29,16 @@ logs/
 Thumbs.db
 desktop.ini
 
+# Local planning notes (not for GitHub)
+PLAN-MEMORY-V2.md
+
 # Project memory root must never be inside this repo
 .reclastmem/
 
 # Build output for the packaged app
 .build/
 release/
+vendor/
 
 # Graphify code-map output (snapshots are stored in memory instead)
 graphify-out/

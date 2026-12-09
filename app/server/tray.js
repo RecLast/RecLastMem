@@ -39,10 +39,13 @@ export function createTray({
           String(servicePid),
           '--memory-root',
           memoryRoot ?? '',
-          '--token',
-          token,
         ],
-        { windowsHide: true, stdio: 'ignore', detached: false },
+        {
+          windowsHide: true,
+          stdio: 'ignore',
+          detached: false,
+          env: token ? { ...process.env, RECLASTMEM_TRAY_TOKEN: token } : process.env,
+        },
       );
       child.on('error', (error) => logger?.warn(`tray: ${error.message}`));
       logger?.info('tray: started (RecLastMem.Tray.exe)');

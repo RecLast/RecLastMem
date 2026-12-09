@@ -165,7 +165,7 @@ export function EmptyState({ children }) {
  * Dashboard quick actions in the top bar. Text labels on wide screens, one
  * compact menu below lg. Labels stay short; the tooltip carries the full text.
  */
-export function QuickMenu({ t, onOpenFolder, onConnect, onDistill, onSettings }) {
+export function QuickMenu({ t, onOpenFolder, onMcp, onAgents, onDistill, onSettings }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
 
@@ -193,7 +193,8 @@ export function QuickMenu({ t, onOpenFolder, onConnect, onDistill, onSettings })
 
   const items = [
     { key: 'folder', label: t('quick.folder'), title: t('quick.folderTitle'), run: onOpenFolder },
-    { key: 'agent', label: t('quick.agent'), title: t('quick.agentTitle'), run: onConnect },
+    { key: 'mcp', label: t('quick.mcp'), title: t('quick.mcpTitle'), run: onMcp },
+    { key: 'agent', label: t('quick.agent'), title: t('quick.agentTitle'), run: onAgents },
     { key: 'distill', label: t('quick.distill'), title: t('quick.distillTitle'), run: onDistill },
     { key: 'settings', label: t('quick.settings'), title: t('quick.settingsTitle'), run: onSettings },
   ];

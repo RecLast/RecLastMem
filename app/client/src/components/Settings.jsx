@@ -7,8 +7,26 @@ import GithubPanel from './GithubPanel.jsx';
 import AgentsPanel from './AgentsPanel.jsx';
 
 // Display order only: stored values stay the same, so existing settings keep working.
-const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
 const TABS = ['general', 'memory', 'routines', 'agents', 'notifications', 'updates', 'advanced'];
+
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+function LockBadge({ open, label, title }) {
+  return (
+    <span
+      className="chip inline-flex items-center gap-1"
+      title={title}
+      style={{ color: open ? 'var(--ok)' : 'var(--warn)' }}
+    >
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        {open ? <path d="M8 11V7a4 4 0 0 1 7.5-2" strokeLinecap="round" /> : <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />}
+      </svg>
+      {label}
+    </span>
+  );
+}
 
 export default function Settings({
   t,
@@ -19,12 +37,13 @@ export default function Settings({
   onSaved,
   onTheme,
   onLanguage,
+  onOpenHelp,
   initialTab = 'general',
 }) {
   const [draft, setDraft] = useState(settings);
   const [machine, setMachine] = useState(machineConfig);
   const [secrets, setSecrets] = useState([]);
-  const [secretName, setSecretName] = useState('github.token');
+  const [secretName, setSecretName] = useState('');
   const [secretValue, setSecretValue] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [memoryPath, setMemoryPath] = useState(memoryRoot ?? '');
@@ -42,6 +61,7 @@ export default function Settings({
   useEffect(() => setDraft(settings), [settings]);
   useEffect(() => setMachine(machineConfig), [machineConfig]);
   useEffect(() => setMemoryPath(memoryRoot ?? ''), [memoryRoot]);
+  useEffect(() => setTab(initialTab), [initialTab]);
 
   useEffect(() => {
     api
@@ -117,7 +137,8 @@ export default function Settings({
       return;
     }
     const dailyLocked = agentReady === false;
-    const weeklyLocked = agentReady === false || githubReady === false;
+    const weeklyLocked =
+      agentReady === false || githubReady === false || !draft.git?.memoryRepo;
     const dailyOn = draft.routines.daily?.enabled === true;
     const weeklyOn = draft.routines.weekly?.enabled === true;
     if (!(dailyLocked && dailyOn) && !(weeklyLocked && weeklyOn)) {
@@ -141,12 +162,45 @@ export default function Settings({
   const patch = (section, value) =>
     setDraft((current) => ({ ...current, [section]: { ...(current[section] ?? {}), ...value } }));
 
+  function patchWeekly(value) {
+    setDraft((current) => {
+      const weekly = { ...(current.routines?.weekly ?? {}), ...value };
+      return {
+        ...current,
+        routines: { ...(current.routines ?? {}), weekly },
+        git: { ...(current.git ?? {}), autoPushWeekly: weekly.enabled === true },
+      };
+    });
+  }
+
+  async function backupNow() {
+    setBusy(true);
+    try {
+      await api.gitCommit(t('github.firstBackupMessage'));
+      const result = await api.gitPush();
+      if (result?.pushed === false && result?.reason === 'up-to-date') {
+        notify(t('github.backupUpToDate'), 'info');
+      } else if (result?.error) {
+        notify(result.error, 'error');
+      } else {
+        notify(t('github.backupDone'), 'ok');
+      }
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save() {
     setBusy(true);
     try {
       await api.saveSettings(draft);
       // Language and theme belong to settings.json only (single source).
-      await api.saveMachineConfig({ startOnLogin: machine.startOnLogin });
+      const machineResult = await api.saveMachineConfig({ startOnLogin: machine.startOnLogin });
+      if (machine.startOnLogin === true && machineResult?.startup?.applied === false) {
+        notify(t('settings.startOnLoginFailed'), 'warn');
+      }
       onLanguage?.(draft.general?.language ?? 'en');
       onTheme?.(draft.general?.theme ?? 'dark');
       onSaved?.(draft);
@@ -296,6 +350,7 @@ export default function Settings({
   }
 
   const routines = draft.routines ?? {};
+  const weeklyUnlocked = githubReady === true && Boolean(draft.git?.memoryRepo);
   const notifications = draft.notifications ?? {};
   const quiet = notifications.quietHours ?? {};
 
@@ -520,26 +575,38 @@ export default function Settings({
         {agentReady !== true && (
           <p className="field-hint mb-3">{t('settings.agentRequired')}</p>
         )}
-        {agentReady === true && githubReady !== true && (
-          <p className="field-hint mb-3">{t('settings.githubRequired')}</p>
-        )}
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-3">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={agentReady === true && routines.daily?.enabled === true}
-                disabled={agentReady !== true}
-                title={agentReady !== true ? t('settings.agentRequired') : undefined}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    routines: { ...routines, daily: { ...(routines.daily ?? {}), enabled: event.target.checked } },
-                  })
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={agentReady === true && routines.daily?.enabled === true}
+                  disabled={agentReady !== true}
+                  title={agentReady !== true ? t('settings.agentRequired') : undefined}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      routines: { ...routines, daily: { ...(routines.daily ?? {}), enabled: event.target.checked } },
+                    })
+                  }
+                />
+                {t('settings.routineDaily.title')}
+              </label>
+              <LockBadge
+                open={agentReady === true}
+                label={
+                  agentReady === true
+                    ? t('settings.routineUnlocked')
+                    : t('settings.routineLockAgent')
+                }
+                title={
+                  agentReady === true
+                    ? t('settings.routineUnlockedHint')
+                    : t('settings.agentRequired')
                 }
               />
-              {t('settings.routineDaily.title')}
-            </label>
+            </div>
             <p className="field-hint">{t('settings.routineDaily.body')}</p>
             <Field label={t('settings.time')}>
               <input
@@ -556,59 +623,70 @@ export default function Settings({
             </Field>
           </div>
           <div className="space-y-3">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={agentReady === true && githubReady === true && routines.weekly?.enabled === true}
-                disabled={agentReady !== true || githubReady !== true}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={weeklyUnlocked && routines.weekly?.enabled === true}
+                  disabled={!weeklyUnlocked || busy}
+                  title={!weeklyUnlocked ? t('github.weeklyLocked') : undefined}
+                  onChange={(event) => patchWeekly({ enabled: event.target.checked })}
+                />
+                {t('settings.routineWeekly.title')}
+              </label>
+              <LockBadge
+                open={weeklyUnlocked}
+                label={
+                  weeklyUnlocked
+                    ? t('settings.routineUnlocked')
+                    : t('settings.routineLockGithub')
+                }
                 title={
-                  agentReady !== true
-                    ? t('settings.agentRequired')
-                    : githubReady !== true
-                      ? t('settings.githubRequired')
-                      : undefined
-                }
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), enabled: event.target.checked } },
-                  })
+                  weeklyUnlocked
+                    ? t('settings.routineUnlockedHint')
+                    : t('github.weeklyLocked')
                 }
               />
-              {t('settings.routineWeekly.title')}
-            </label>
-            <p className="field-hint">{t('settings.routineWeekly.body')}</p>
-            <Field label={t('settings.day')}>
-              <select
-                className="select"
-                value={routines.weekly?.day ?? 'sunday'}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), day: event.target.value } },
-                  })
-                }
+            </div>
+            <p className="field-hint">
+              {weeklyUnlocked ? t('settings.routineWeekly.body') : t('github.weeklyLocked')}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t('settings.day')}>
+                <select
+                  className="select"
+                  value={routines.weekly?.day ?? 'sunday'}
+                  disabled={!weeklyUnlocked || busy}
+                  onChange={(event) => patchWeekly({ day: event.target.value })}
+                >
+                  {DAYS.map((day) => (
+                    <option key={day} value={day}>
+                      {t(`settings.days.${day}`)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('settings.time')}>
+                <input
+                  className="input"
+                  type="time"
+                  value={routines.weekly?.time ?? '04:00'}
+                  disabled={!weeklyUnlocked || busy}
+                  onChange={(event) => patchWeekly({ time: event.target.value })}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn"
+                onClick={backupNow}
+                disabled={!weeklyUnlocked || busy}
               >
-                {DAYS.map((day) => (
-                  <option key={day} value={day}>
-                    {t(`settings.days.${day}`)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('settings.time')}>
-              <input
-                className="input"
-                type="time"
-                value={routines.weekly?.time ?? '04:00'}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    routines: { ...routines, weekly: { ...(routines.weekly ?? {}), time: event.target.value } },
-                  })
-                }
-              />
-            </Field>
+                {t('github.backupNow')}
+              </button>
+              <span className="field-hint">{t('github.backupNowHint')}</span>
+            </div>
           </div>
         </div>
       </Section>
@@ -646,7 +724,14 @@ export default function Settings({
             t={t}
             notify={notify}
             git={draft.git ?? {}}
-            onGitChange={(value) => patch('git', value)}
+            memoryRoot={memoryRoot}
+            onGitSave={async (value) => {
+              const next = { ...draft, git: { ...(draft.git ?? {}), ...value } };
+              setDraft(next);
+              await api.saveSettings(next);
+              onSaved?.(next);
+            }}
+            onHelp={onOpenHelp}
           />
         </div>
       </Section>
@@ -757,6 +842,7 @@ export default function Settings({
 
       <div hidden={tab !== 'advanced'}>
       <Section title={t('settings.storedSecrets')} description={t('settings.secretsHint')}>
+        <p className="field-hint mb-2">{t('settings.secretsGithubHint')}</p>
         <div className="space-y-2">
           {secrets.length === 0 && <p className="field-hint">—</p>}
           {secrets.map((name) => (

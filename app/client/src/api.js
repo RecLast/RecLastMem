@@ -81,6 +81,8 @@ export const api = {
   inboxToday: () => request('/api/inbox/today'),
   pending: () => request('/api/inbox/pending'),
   distillStart: () => request('/api/distill/start', { method: 'POST', body: {} }),
+  distillAuto: () => request('/api/distill/auto', { method: 'POST', body: {} }),
+  distillAgent: () => request('/api/distill/agent', { method: 'POST', body: {} }),
   batch: (batch) => request(`/api/distill/${encodeURIComponent(batch)}`),
   apply: (batch, decisions) =>
     request(`/api/distill/${encodeURIComponent(batch)}/apply`, { method: 'POST', body: { decisions } }),
@@ -97,6 +99,7 @@ export const api = {
   gitShow: (hash) => request(`/api/git/show?hash=${encodeURIComponent(hash)}`),
   gitDiff: () => request('/api/git/diff'),
   gitPush: (confirm = false) => request('/api/git/push', { method: 'POST', body: { confirm } }),
+  gitCommit: (message) => request('/api/git/commit', { method: 'POST', body: { message } }),
   transferStatus: () => request('/api/transfer/status'),
   exportBackup: () => request('/api/transfer/export', { method: 'POST', body: {} }),
   uploadBackup: async (file) => {
@@ -161,6 +164,19 @@ export const api = {
     }),
   ingestClear: (batch) =>
     request(`/api/ingest/${encodeURIComponent(batch)}/clear`, { method: 'POST', body: {} }),
+  startIngestAgent: (batch) =>
+    request(`/api/ingest/${encodeURIComponent(batch)}/agent`, { method: 'POST', body: {} }),
+  agentJob: (id, since = 0) =>
+    request(`/api/agent-jobs/${encodeURIComponent(id)}?since=${since}`, { cache: false }),
+  activeAgentJob: (since = null) =>
+    request(
+      `/api/agent-jobs/active${since == null ? '' : `?since=${since}`}`,
+      { cache: false },
+    ),
+  latestAgentJob: (batch) =>
+    request(`/api/agent-jobs/latest?batch=${encodeURIComponent(batch)}`, { cache: false }),
+  stopAgentJob: (id) =>
+    request(`/api/agent-jobs/${encodeURIComponent(id)}/stop`, { method: 'POST', body: {} }),
   notifications: (unreadOnly = false) =>
     request(`/api/notifications${unreadOnly ? '?unread=1' : ''}`),
   readNotification: (id) =>
@@ -179,17 +195,29 @@ export const api = {
   githubConnect: (token) => request('/api/github/connect', { method: 'POST', body: { token } }),
   githubDisconnect: () => request('/api/github/disconnect', { method: 'POST', body: {} }),
   githubRepos: () => request('/api/github/repos'),
+  githubCheckMemory: (repo) =>
+    request('/api/github/memory/check', { method: 'POST', body: { repo } }),
   githubCloneMemory: (body) => request('/api/github/memory/clone', { method: 'POST', body }),
   projectRoots: () => request('/api/project-roots'),
   saveProjectRoots: (roots) => request('/api/project-roots', { method: 'PUT', body: { roots } }),
   discoverLocations: () => request('/api/projects/locations/discover', { method: 'POST', body: {} }),
   setProjectLocation: (slug, path) =>
     request(`/api/projects/${encodeURIComponent(slug)}/location`, { method: 'PUT', body: { path } }),
+  clientHooks: () => request('/api/clients/hooks'),
+  installClientHook: (target) =>
+    request(`/api/clients/hooks/${encodeURIComponent(target)}/install`, {
+      method: 'POST',
+      body: {},
+    }),
+  removeClientHook: (target) =>
+    request(`/api/clients/hooks/${encodeURIComponent(target)}/remove`, {
+      method: 'POST',
+      body: {},
+    }),
   agents: () => request('/api/agents'),
   detectAgents: () => request('/api/agents/detect', { method: 'POST', body: {} }),
   agentLogin: (key) => request(`/api/agents/${encodeURIComponent(key)}/login`, { method: 'POST', body: {} }),
-  setAgentSignedIn: (key, value) =>
-    request('/api/agents/signed-in', { method: 'PUT', body: { key, value } }),
+  agentVerify: (key) => request(`/api/agents/${encodeURIComponent(key)}/verify`, { method: 'POST', body: {} }),
   saveAgentOrder: (order, defaultKey) =>
     request('/api/agents/order', { method: 'PUT', body: { order, defaultKey } }),
   archiveQuickNote: (id) =>
@@ -222,6 +250,16 @@ export const api = {
     request(`/api/board/routines/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} }),
   deleteRoutine: (id) =>
     request(`/api/board/routines/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  dataAssets: () => request('/api/data/assets'),
+  dataAssetBlob: async (path) => {
+    const response = await fetch(`/api/data/asset?path=${encodeURIComponent(path)}`, {
+      headers: { 'x-reclastmem-token': currentToken() },
+    });
+    if (!response.ok) {
+      throw new ApiError(`HTTP ${response.status}`, 'asset-fetch-failed');
+    }
+    return response.blob();
+  },
   dataUpload: async (file, fields = {}) => {
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) {
@@ -280,4 +318,6 @@ export const api = {
   relocate: (target, mode) => request('/api/memory/relocate', { method: 'POST', body: { target, mode } }),
   restart: () => request('/api/service/restart', { method: 'POST', body: {} }),
   openFolder: (target = 'memory') => request('/api/system/open', { method: 'POST', body: { target } }),
+  pickFolder: (title) => request('/api/system/pick-folder', { method: 'POST', body: { title } }),
+  openUrl: (url) => request('/api/system/open-url', { method: 'POST', body: { url } }),
 };

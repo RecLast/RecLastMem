@@ -10,6 +10,7 @@ import { loadMachineConfig, loadMemorySettings, resolveDirs, saveMachineConfig }
 import { createGit } from './git.js';
 import { detectAgents, orderAgents, runWithAgents } from './agents.js';
 import { createGraphify } from './graphify.js';
+import { applyStartOnLogin } from './startup.js';
 import { acquireInstanceLock, assertPortAvailable } from './lock.js';
 import { createLogger } from './logger.js';
 import { migrateLegacyProjects } from './migrate-projects.js';
@@ -53,6 +54,19 @@ function fail(message, code = 1) {
 }
 
 async function main() {
+  // In the packaged SEA build there is no node.exe to run restart-child.js.
+  // A short-lived relay waits for the old instance to release the lock, then
+  // starts the same executable again without the flag.
+  if (packaged && process.argv.includes('--restart')) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    spawn(process.execPath, [], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
+    return;
+  }
+
   const dirs = resolveDirs();
 
   let config;
@@ -86,6 +100,20 @@ async function main() {
     });
   } catch (error) {
     fail(error.message);
+  }
+
+  try {
+    if (packaged) {
+      const startup = await applyStartOnLogin({
+        enabled: config.startOnLogin === true,
+        logger,
+      });
+      if (startup.applied === false && config.startOnLogin === true) {
+        logger.warn(`start with Windows was not applied: ${startup.reason ?? 'unknown'}`);
+      }
+    }
+  } catch (error) {
+    logger.warn(`start with Windows could not be reconciled: ${error.message}`);
   }
 
   try {
@@ -156,7 +184,7 @@ async function main() {
         'Distill the pending RecLastMem batches. Call memory_inbox_pending, read each batch with ' +
         'memory_read_batch, follow system/distill-protocol.md, then save proposals with memory_propose. ' +
         'Every change must cite the inbox line it came from in sources. Never write to system/, ' +
-        'departments/ or projects/ directly.';
+        'departments/, projects/ or personal/ directly.';
       return runWithAgents({ prompt, candidates, timeoutMs: 10 * 60_000 });
     },
   });
@@ -264,15 +292,23 @@ async function main() {
   };
 
   restartRef.current = async () => {
-    spawn(
-      process.execPath,
-      [
-        path.join(repoRoot, 'app', 'server', 'restart-child.js'),
-        path.join(repoRoot, 'app', 'server', 'index.js'),
-        repoRoot,
-      ],
-      { detached: true, stdio: 'ignore', windowsHide: true },
-    ).unref();
+    if (packaged) {
+      spawn(process.execPath, ['--restart'], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      }).unref();
+    } else {
+      spawn(
+        process.execPath,
+        [
+          path.join(repoRoot, 'app', 'server', 'restart-child.js'),
+          path.join(repoRoot, 'app', 'server', 'index.js'),
+          repoRoot,
+        ],
+        { detached: true, stdio: 'ignore', windowsHide: true },
+      ).unref();
+    }
     await shutdown('restart');
   };
 

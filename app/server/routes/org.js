@@ -6,6 +6,7 @@ import { ProjectError } from '../projects.js';
 /** Departments and projects: the "how we work" and "what we do" roots. */
 export function registerOrgRoutes(app, c) {
   const { guard, memoryRoot, state, logger, departments, projects, graphify, saveProjectPath } = c;
+  let graphifyStatusCache = null;
 
   app.get(
     '/api/departments',
@@ -196,23 +197,41 @@ export function registerOrgRoutes(app, c) {
 
   // Graphify rebuilds the code map of a project; the snapshot writes under
   // projects/<slug>/graphify and never touches the code itself.
+  // Detection spawns python/uv/graphify probes; cache it so tab switches do
+  // not pay that cost again.
   app.get(
     '/api/graphify/status',
-    guard(async () => graphify().status()),
+    guard(async () => {
+      if (graphifyStatusCache && Date.now() - graphifyStatusCache.at < 60_000) {
+        return graphifyStatusCache.data;
+      }
+      const data = await graphify().status();
+      graphifyStatusCache = { at: Date.now(), data };
+      return data;
+    }),
   );
 
   app.post(
     '/api/graphify/update',
-    guard(async (request) => graphify().update({ slug: String(request.body?.slug ?? '') })),
+    guard(async (request) => {
+      graphifyStatusCache = null;
+      return graphify().update({ slug: String(request.body?.slug ?? '') });
+    }),
   );
 
   app.post(
     '/api/graphify/install',
-    guard(async () => graphify().install()),
+    guard(async () => {
+      graphifyStatusCache = null;
+      return graphify().install();
+    }),
   );
 
   app.post(
     '/api/graphify/restore',
-    guard(async (request) => graphify().restore({ slug: String(request.body?.slug ?? '') })),
+    guard(async (request) => {
+      graphifyStatusCache = null;
+      return graphify().restore({ slug: String(request.body?.slug ?? '') });
+    }),
   );
 }

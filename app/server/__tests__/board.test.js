@@ -179,7 +179,34 @@ test('a one-time routine appears today and archives after completion', async () 
   }
 });
 
-test('occurrences include card ranges and only non-daily routine slots', async () => {
+test('an equivalent routine from another source is merged, not duplicated', async () => {
+  const ctx = setup(new Date(2026, 10, 30, 9, 0));
+  try {
+    const first = await ctx.service.createRoutine({
+      title: 'Weekly backup',
+      schedule: { type: 'weekly', time: '02:00', days: [0] },
+      note: 'Source: ceobot',
+    });
+    const second = await ctx.service.createRoutine({
+      title: ' Weekly   Backup ',
+      schedule: { type: 'weekly', time: '02:00', days: [0] },
+      note: 'Source: gunlukbot',
+    });
+    assert.equal(second.id, first.id);
+    assert.equal(second.duplicate, true);
+    assert.match(second.note, /ceobot/);
+    assert.match(second.note, /gunlukbot/);
+    const list = await ctx.service.listRoutines();
+    assert.equal(
+      list.routines.filter((routine) => routine.title === 'Weekly backup').length,
+      1,
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
+test('occurrences include card ranges and routines only on today', async () => {
   const ctx = setup(new Date(2026, 10, 30, 9, 0));
   try {
     await ctx.service.createCard({
@@ -197,10 +224,13 @@ test('occurrences include card ranges and only non-daily routine slots', async (
     });
     const result = await ctx.service.occurrences({ from: '2026-11-30', to: '2026-12-02' });
     assert.ok(result.items.some((item) => item.title === 'Sprint'));
-    // Daily routines belong to Today, never to the calendar grid.
-    assert.equal(result.items.filter((item) => item.title === 'Daily check').length, 0);
-    // Monday (2026-11-30) is the only weekly occurrence in this window.
+    // Today (2026-11-30) is the only day routines may appear in the calendar.
+    assert.equal(result.items.filter((item) => item.title === 'Daily check').length, 1);
     assert.equal(result.items.filter((item) => item.title === 'Weekly review').length, 1);
+
+    // A future window must not project recurring routines onto future days.
+    const future = await ctx.service.occurrences({ from: '2026-12-01', to: '2026-12-07' });
+    assert.equal(future.items.filter((item) => item.kind === 'routine').length, 0);
   } finally {
     ctx.close();
   }

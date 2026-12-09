@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Alert } from './Alert.jsx';
 import { Field } from './ui.jsx';
 
-/** Connect GitHub, list repositories and clone without touching local work. */
-export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
+/** Connect GitHub, pick one private memory repo and keep it as the backup target. */
+export default function GithubPanel({
+  t,
+  notify,
+  git = {},
+  memoryRoot,
+  onGitSave,
+  onHelp,
+}) {
   const [status, setStatus] = useState(null);
   const [token, setToken] = useState('');
   const [repos, setRepos] = useState([]);
-  const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
-  const [restart, setRestart] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -18,7 +22,9 @@ export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
       setStatus(data);
       if (data.connected) {
         const list = await api.githubRepos();
-        setRepos(list.repos ?? []);
+        // Only private repositories can hold memory. Public ones are not shown
+        // here; the advanced clone flow is separate.
+        setRepos((list.repos ?? []).filter((repo) => repo.private === true));
       } else {
         setRepos([]);
       }
@@ -30,6 +36,30 @@ export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Older selections saved the repository before the token-based check was
+  // added. Verify once and stop requiring the GitHub CLI for pushes.
+  useEffect(() => {
+    if (
+      !status?.connected ||
+      !git.memoryRepo ||
+      git.requirePrivateRemote === false
+    ) {
+      return undefined;
+    }
+    let alive = true;
+    api
+      .githubCheckMemory(git.memoryRepo)
+      .then(() => {
+        if (alive) {
+          onGitSave?.({ requirePrivateRemote: false });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [status?.connected, git.memoryRepo, git.requirePrivateRemote, onGitSave]);
 
   async function connect() {
     if (!token.trim()) {
@@ -60,16 +90,19 @@ export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
     }
   }
 
-  async function cloneMemory(repo) {
-    if (!target.trim()) {
-      notify(t('github.targetRequired'), 'warn');
-      return;
-    }
+  async function useAsMemory(repo) {
     setBusy(true);
     try {
-      const result = await api.githubCloneMemory({ repo, target: target.trim() });
-      setRestart(Boolean(result.restartRequired));
-      notify(t('github.memoryCloned'), 'ok');
+      // The token already proved access; this also refuses a public repo.
+      await api.githubCheckMemory(repo.fullName);
+      await onGitSave?.({
+        remoteUrl: `https://github.com/${repo.fullName}.git`,
+        memoryRepo: repo.fullName,
+        // The repository was verified through the GitHub token, so the push
+        // does not depend on the GitHub CLI being installed or signed in.
+        requirePrivateRemote: false,
+      });
+      notify(t('github.memorySelected', { repo: repo.fullName }), 'ok');
     } catch (error) {
       notify(error.message, 'error');
     } finally {
@@ -77,21 +110,18 @@ export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
     }
   }
 
-  async function cloneProject(repo) {
-    // Project repositories are cloned by the IDE or CLI, never by RecLastMem.
-    try {
-      await navigator.clipboard.writeText(`git clone https://github.com/${repo}.git`);
-      notify(t('github.cloneCommandCopied'), 'ok');
-    } catch {
-      notify(`git clone https://github.com/${repo}.git`, 'info');
-    }
-  }
+  const selected = git.memoryRepo ?? '';
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {!status?.connected && (
         <>
           <p className="field-hint">{t('github.connectHint')}</p>
+          {onHelp && (
+            <button type="button" className="btn btn-ghost h-7 text-[11px]" onClick={onHelp}>
+              {t('github.tokenHelp')}
+            </button>
+          )}
           <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
             <input
               className="input font-mono text-[12px]"
@@ -108,81 +138,61 @@ export default function GithubPanel({ t, notify, git = {}, onGitChange }) {
       )}
 
       {status?.connected && (
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="badge" style={{ color: 'var(--ok)' }}>
-            {t('github.connectedAs', { login: status.login ?? '' })}
-          </span>
-          <button type="button" className="btn btn-ghost ml-auto" onClick={disconnect} disabled={busy}>
-            {t('github.disconnect')}
-          </button>
-        </div>
-      )}
-
-      {restart && (
-        <Alert severity="warn" title={t('github.restartTitle')}>
-          {t('github.restartBody')}
-        </Alert>
-      )}
-
-      {status?.connected && (
         <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={git.autoPushWeekly === true}
-              onChange={(event) => onGitChange?.({ autoPushWeekly: event.target.checked })}
-            />
-            {t('settings.autoPush')}
-          </label>
-          <p className="field-hint">{t('github.autoPushHint')}</p>
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="badge" style={{ color: 'var(--ok)' }}>
+              {t('github.connectedAs', { login: status.login ?? '' })}
+            </span>
+            <button type="button" className="btn btn-ghost ml-auto" onClick={disconnect} disabled={busy}>
+              {t('github.disconnect')}
+            </button>
+          </div>
 
-          <Field label={t('github.targetLabel')} hint={t('github.targetHint')}>
-            <input
-              className="input font-mono text-[12px]"
-              value={target}
-              onChange={(event) => setTarget(event.target.value)}
-              placeholder={t('github.targetPlaceholder')}
-            />
+          <Field label={t('github.localFolder')} hint={t('github.localFolderHint')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="input font-mono text-[12px]" readOnly value={memoryRoot ?? ''} />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => api.openFolder('memory').catch((error) => notify(error.message, 'error'))}
+              >
+                {t('settings.openFolder')}
+              </button>
+            </div>
           </Field>
 
           <div className="space-y-1">
-            <div className="field-label">{t('github.repos')}</div>
-            {repos.length === 0 && <p className="field-hint">{t('github.noRepos')}</p>}
-            {repos.map((repo) => (
-              <div
-                key={repo.fullName}
-                className="flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5 text-[11.5px]"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                <code className="font-mono">{repo.fullName}</code>
-                <span className="chip" style={{ color: repo.private ? 'var(--ok)' : 'var(--warn)' }}>
-                  {repo.private ? t('github.private') : t('github.public')}
-                </span>
-                <div className="ml-auto flex gap-1">
+            <div className="field-label">{t('github.memoryRepo')}</div>
+            <p className="field-hint">{t('github.memoryRepoHint')}</p>
+            {repos.length === 0 && <p className="field-hint">{t('github.noPrivateRepos')}</p>}
+            {repos.map((repo) => {
+              const active = selected === repo.fullName;
+              return (
+                <div
+                  key={repo.fullName}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5 text-[11.5px]"
+                  style={{ borderColor: active ? 'var(--ok)' : 'var(--border)' }}
+                >
+                  <code className="font-mono">{repo.fullName}</code>
+                  <span className="chip" style={{ color: 'var(--ok)' }}>
+                    {t('github.private')}
+                  </span>
                   <button
                     type="button"
-                    className="btn btn-ghost h-6 text-[10.5px]"
-                    onClick={() => cloneMemory(repo.fullName)}
-                    disabled={busy || !repo.private}
-                    title={repo.private ? t('github.useAsMemory') : t('github.publicRefused')}
+                    className={`btn ml-auto h-6 text-[10.5px] ${active ? 'btn-primary' : ''}`}
+                    onClick={() => useAsMemory(repo)}
+                    disabled={busy || active}
                   >
-                    {t('github.useAsMemory')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost h-6 text-[10.5px]"
-                    onClick={() => cloneProject(repo.fullName)}
-                    disabled={busy}
-                  >
-                    {t('github.cloneCommand')}
+                    {active ? t('github.memorySelectedShort') : t('github.useAsMemory')}
                   </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <p className="field-hint">{t('github.safety')}</p>
+
         </>
       )}
+
     </div>
   );
 }

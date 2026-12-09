@@ -376,6 +376,26 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
     };
   }
 
+  function routineKey(title) {
+    return String(title ?? '')
+      .toLocaleLowerCase('en')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function scheduleKey(schedule) {
+    return [
+      schedule.type,
+      schedule.time,
+      [...(schedule.days ?? [])].sort().join(','),
+      schedule.dayOfMonth,
+      schedule.onDate ?? '',
+    ].join('|');
+  }
+
   async function createRoutine(input = {}) {
     const value = await readRoutines();
     const title = cleanText(input.title);
@@ -387,6 +407,30 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
     if (schedule.type === 'once' && !schedule.onDate) {
       throw new BoardError('a one-time routine needs a date', 'invalid-routine');
     }
+
+    // Routines are global. The same title and schedule from another bot must
+    // not become a second routine; merge the short source note instead.
+    const key = routineKey(title);
+    const scheduleSignature = scheduleKey(schedule);
+    const same = value.routines.find(
+      (item) =>
+        !item.archivedAt &&
+        routineKey(item.title) === key &&
+        scheduleKey(item.schedule) === scheduleSignature,
+    );
+    if (same) {
+      const extra = cleanText(input.note ?? '', 2000);
+      if (extra && !same.note.includes(extra)) {
+        same.note = [same.note, extra].filter(Boolean).join('\n').slice(0, 2000);
+      }
+      await writeRoutines(value);
+      return { ...same, duplicate: true, merged: true };
+    }
+
+    const similar = value.routines
+      .filter((item) => !item.archivedAt && routineKey(item.title) === key)
+      .map((item) => ({ id: item.id, title: item.title, schedule: item.schedule }));
+
     const routine = {
       id: `r_${date.getTime()}_${randomBytes(2).toString('hex')}`,
       title,
@@ -405,7 +449,7 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
     };
     value.routines.push(routine);
     await writeRoutines(value);
-    return routine;
+    return similar.length > 0 ? { ...routine, similar } : routine;
   }
 
   async function updateRoutine(id, patch = {}) {
@@ -535,44 +579,37 @@ export function createBoardService({ memoryRoot, logger, now = () => new Date() 
       });
     }
 
+    // Routines are not projected onto future calendar days. A routine appears
+    // only when its own day is TODAY; the calendar grid is for dated cards.
+    const today = localDate(now());
+    const todayInRange = today >= start && today <= end;
+    const todayDate = new Date(`${today}T00:00:00`);
     for (const routine of (await readRoutines()).routines) {
-      if (routine.active === false || routine.archivedAt) {
+      if (!todayInRange || routine.active === false || routine.archivedAt) {
         continue;
       }
-      // Daily routines belong to Today, not the calendar grid. Weekly, monthly
-      // and one-time routines show only on their own day (plan P3, K2).
-      if (routine.schedule?.type === 'daily') {
+      if (!scheduleMatches(routine.schedule, todayDate)) {
         continue;
       }
-      const cursor = new Date(`${start}T00:00:00`);
-      const last = new Date(`${end}T00:00:00`);
-      let guard = 0;
-      while (cursor <= last && guard < 400) {
-        guard += 1;
-        const date = localDate(cursor);
-        if (scheduleMatches(routine.schedule, cursor)) {
-          const dueAt = atTime(date, routine.schedule.time);
-          items.push({
-            id: `routine:${routine.id}:${date}`,
-            kind: 'routine',
-            title: routine.title,
-            date,
-            time: routine.schedule.time,
-            dueAt: dueAt?.toISOString() ?? null,
-            status:
-              routine.lastDoneAt && localDate(new Date(routine.lastDoneAt)) === date
-                ? 'done'
-                : 'todo',
-            project: routine.project,
-            department: routine.department,
-            reminders: routine.reminders,
-            source: 'routine',
-            routineId: routine.id,
-            createdAt: routine.createdAt ?? null,
-          });
-        }
-        cursor.setDate(cursor.getDate() + 1);
-      }
+      const dueAt = atTime(today, routine.schedule.time);
+      items.push({
+        id: `routine:${routine.id}:${today}`,
+        kind: 'routine',
+        title: routine.title,
+        date: today,
+        time: routine.schedule.time,
+        dueAt: dueAt?.toISOString() ?? null,
+        status:
+          routine.lastDoneAt && localDate(new Date(routine.lastDoneAt)) === today
+            ? 'done'
+            : 'todo',
+        project: routine.project,
+        department: routine.department,
+        reminders: routine.reminders,
+        source: 'routine',
+        routineId: routine.id,
+        createdAt: routine.createdAt ?? null,
+      });
     }
 
     items.sort((left, right) => String(left.dueAt).localeCompare(String(right.dueAt)));

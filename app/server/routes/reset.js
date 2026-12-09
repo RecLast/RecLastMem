@@ -33,6 +33,10 @@ export function registerResetRoutes(app, c) {
         };
       }
 
+      // Stop import jobs and wait for their child processes to release files
+      // before the memory tree is touched.
+      await state.stopAgentJobs?.();
+
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const backup = path.join(dirs.backupsDir, `${mode}-${stamp}`);
       await fsp.mkdir(backup, { recursive: true });
@@ -57,7 +61,7 @@ export function registerResetRoutes(app, c) {
         }
         // Root guides are agent-facing system files too; a system reset must
         // refresh them instead of leaving an old copy behind.
-        for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+        for (const name of ['AGENTS.md', 'CLAUDE.md', 'README.md']) {
           const source = path.join(base, name);
           const target = path.join(memoryRoot, name);
           if (!fs.existsSync(source)) {
@@ -81,15 +85,18 @@ export function registerResetRoutes(app, c) {
         } catch {
           general = null;
         }
+        // Most likely locked directory first: if it cannot be removed, abort
+        // before the rest of the memory is deleted.
         const managed = [
-          'system',
-          'departments',
-          'projects',
-          'data',
-          'tasks',
+          '_import',
           'inbox',
           'proposals',
-          '_import',
+          'tasks',
+          'data',
+          'projects',
+          'personal',
+          'departments',
+          'system',
           '_archived',
         ];
         for (const name of managed) {
@@ -98,28 +105,72 @@ export function registerResetRoutes(app, c) {
             await copyDir(source, path.join(backup, name));
           }
         }
-        for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+        for (const name of ['AGENTS.md', 'CLAUDE.md', 'README.md']) {
           const source = path.join(memoryRoot, name);
           if (fs.existsSync(source)) {
             await fsp.copyFile(source, path.join(backup, name));
           }
         }
-        for (const name of managed) {
-          await fsp.rm(path.join(memoryRoot, name), { recursive: true, force: true });
+        try {
+          for (const name of managed) {
+            await fsp.rm(path.join(memoryRoot, name), {
+              recursive: true,
+              force: true,
+              maxRetries: 8,
+              retryDelay: 250,
+            });
+          }
+          await fsp.cp(base, memoryRoot, { recursive: true });
+          const settingsPath = path.join(memoryRoot, 'system', 'settings.json');
+          await fsp.rm(settingsPath, { force: true });
+          await fsp.copyFile(path.join(memoryRoot, 'system', 'settings.example.json'), settingsPath);
+          if (general) {
+            const fresh = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
+            fresh.general = { ...(fresh.general ?? {}), ...general };
+            await fsp.writeFile(settingsPath, `${JSON.stringify(fresh, null, 2)}\n`, 'utf8');
+          }
+          await fsp.mkdir(path.join(memoryRoot, 'inbox', 'processing'), { recursive: true });
+          await fsp.mkdir(path.join(memoryRoot, 'proposals'), { recursive: true });
+          // Keep the running process in step even if the client cannot restart.
+          state.settings = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
+          // A full reset also forgets where the deleted projects used to live;
+          // otherwise the code-map page lists stale projects from machine config.
+          if (state.config?.projectPaths && Object.keys(state.config.projectPaths).length > 0) {
+            const next = { ...state.config, projectPaths: {} };
+            await fsp.writeFile(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+            state.config = next;
+          }
+        } catch (error) {
+          // Restore the directories that were removed before the failure so a
+          // locked file cannot leave a half-reset memory.
+          for (const name of managed) {
+            const saved = path.join(backup, name);
+            const current = path.join(memoryRoot, name);
+            if (fs.existsSync(saved) && !fs.existsSync(current)) {
+              await copyDir(saved, current).catch(() => {});
+            }
+          }
+          for (const name of ['AGENTS.md', 'CLAUDE.md', 'README.md']) {
+            const saved = path.join(backup, name);
+            const current = path.join(memoryRoot, name);
+            if (fs.existsSync(saved) && !fs.existsSync(current)) {
+              await fsp.copyFile(saved, current).catch(() => {});
+            }
+          }
+          logger?.warn(`reset full failed: ${error.message}; backup at ${backup}`);
+          return {
+            error: 'memory-busy',
+            message:
+              `Hafıza sıfırlanamadı: ${error.code ?? 'kilitli dosya'}. ` +
+              'Explorer, ajan veya terminal penceresini kapatıp tekrar dene. ' +
+              `Yedek: ${toPosix(path.relative(dirs.configDir, backup))}`,
+            backup: toPosix(path.relative(dirs.configDir, backup)),
+          };
         }
-        await fsp.cp(base, memoryRoot, { recursive: true });
-        const settingsPath = path.join(memoryRoot, 'system', 'settings.json');
-        await fsp.rm(settingsPath, { force: true });
-        await fsp.copyFile(path.join(memoryRoot, 'system', 'settings.example.json'), settingsPath);
-        if (general) {
-          const fresh = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
-          fresh.general = { ...(fresh.general ?? {}), ...general };
-          await fsp.writeFile(settingsPath, `${JSON.stringify(fresh, null, 2)}\n`, 'utf8');
-        }
-        await fsp.mkdir(path.join(memoryRoot, 'inbox', 'processing'), { recursive: true });
-        await fsp.mkdir(path.join(memoryRoot, 'proposals'), { recursive: true });
-        // Keep the running process in step even if the client cannot restart.
-        state.settings = JSON.parse(await fsp.readFile(settingsPath, 'utf8'));
+      }
+
+      if (mode === 'full') {
+        await state.notifications?.clear?.();
       }
 
       await writeManifest(memoryRoot);

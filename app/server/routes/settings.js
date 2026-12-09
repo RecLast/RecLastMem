@@ -3,6 +3,8 @@ import path from 'node:path';
 import { atomicWrite } from '../atomic.js';
 import { TOKEN_SECRET_NAME } from '../api-token.js';
 import { updateGeneralSettings, validateGeneral } from '../general-settings.js';
+import { applyStartOnLogin } from '../startup.js';
+import { GITHUB_TOKEN_NAME } from '../github.js';
 import { ClientPathError, ensureClientFolder } from '../client-paths.js';
 
 /** Settings, machine config, secrets, routines and client helpers. */
@@ -79,9 +81,14 @@ export function registerSettingsRoutes(app, c) {
 
       await atomicWrite(dirs.configFile, `${JSON.stringify(next, null, 2)}\n`);
       state.config = next;
+      const startup =
+        patch.startOnLogin === undefined
+          ? null
+          : await applyStartOnLogin({ enabled: next.startOnLogin === true, logger });
       return {
         saved: true,
         restartRequired: patch.port !== undefined || patch.memoryRoot !== undefined,
+        startup,
       };
     }),
   );
@@ -89,7 +96,9 @@ export function registerSettingsRoutes(app, c) {
   app.get(
     '/api/secrets',
     guard(async () => ({
-      names: (await state.credentials.list()).filter((name) => name !== TOKEN_SECRET_NAME),
+      names: (await state.credentials.list()).filter(
+        (name) => name !== TOKEN_SECRET_NAME && name !== GITHUB_TOKEN_NAME,
+      ),
     })),
   );
 
@@ -99,6 +108,12 @@ export function registerSettingsRoutes(app, c) {
       const { name, value } = request.body ?? {};
       if (name === TOKEN_SECRET_NAME) {
         return { error: 'reserved-name', message: 'this name is reserved for the API token' };
+      }
+      if (name === GITHUB_TOKEN_NAME) {
+        return {
+          error: 'github-token-managed',
+          message: 'connect GitHub from Settings → Routines → GitHub backup',
+        };
       }
       if (!name || !value) {
         return { error: 'invalid-body', message: 'name and value are required' };
@@ -114,6 +129,9 @@ export function registerSettingsRoutes(app, c) {
       const name = String(request.params.name);
       if (name === TOKEN_SECRET_NAME) {
         return { error: 'reserved-name', message: 'the API token is changed only by rotation' };
+      }
+      if (name === GITHUB_TOKEN_NAME) {
+        return { error: 'github-token-managed', message: 'use Settings → GitHub to disconnect the token' };
       }
       return { removed: await state.credentials.remove(name) };
     }),

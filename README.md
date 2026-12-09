@@ -7,7 +7,7 @@
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-28%20tools-6b7280?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0.6-111827?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-111827?style=flat-square)](#)
 
 🧠 **Markdown memory** · 🔌 **MCP server** · 🧪 **Conflict review** · 🗂️ **Departments & projects** · 🖥️ **Local dashboard** · 🔐 **Token auth** · 🪟 **Tray + EXE**
 
@@ -52,7 +52,7 @@ that keeps permanent memory consistent.
 |------|----------------|
 | 🧠 **Two layers** | A temporary daily inbox and curated permanent memory |
 | ✍️ **Safe writes** | Agents write only to `inbox/`; canonical files change only through distillation |
-| ⚖️ **Conflict review** | Contradictions become a three-option card: accept new, keep existing, keep both |
+| ⚖️ **Conflict review** | Every change offers **Add on top** (default), **Replace** and **Keep current**; contradictions never disappear silently |
 | 🗂️ **Departments & projects** | "How we work" vs "what we are building"; archive instead of delete |
 | 📊 **Data tables** | CSV, JSON and JSONL stay as files; the dashboard reads and edits them in place |
 | 🗓️ **Tasks & routines** | Dated kanban cards, a calendar, one-time and repeating routines, reminders at 24h / 12h / 30m |
@@ -69,7 +69,7 @@ that keeps permanent memory consistent.
 | 🖥️ **Dashboard** | Today, tree, preview editor, distillation queue, data, board, calendar, quick notes, import, map, agents, backups, settings, health, code maps |
 | 🔌 **MCP everywhere** | OpenCode, Cursor, Antigravity, Codex, Claude Code; HTTP or stdio |
 | 🔐 **Local only** | Listens on `127.0.0.1`, Host/Origin guard, per-machine API token |
-| 🧾 **Private backup** | Fine-grained GitHub token, private-only memory repo, safe clone and push, and a copyable clone command for project repos — the app never clones, pulls or pushes them |
+| 🧾 **Private backup** | Fine-grained GitHub token, private-only memory repository, first backup and weekly push. Project repositories are never cloned, pulled or pushed by the app |
 | 🪟 **Desktop behaviour** | Windowless background start, tray icon, autostart, packaged Windows build |
 | ⬆️ **Updates** | Checks GitHub Releases, downloads the installer on request, verifies its SHA-256 and opens the setup wizard; nothing installs silently |
 | 🌍 **EN / TR** | English default, Turkish available; rules stay in English for token efficiency |
@@ -126,14 +126,15 @@ RecLastMem service  ── dashboard ── scheduler ── notifications ─�
 
 ```
 ~/.reclastmem/
-├─ AGENTS.md  CLAUDE.md  manifest.json
+├─ README.md  AGENTS.md  CLAUDE.md  manifest.json
 ├─ system/        settings.json, INDEX.md, rules.md, schema.md,
-│                 distill-protocol.md, conflict-policy.md
-├─ departments/   <id>/_base.md
-├─ projects/      <slug>/index.md, decisions.md, bugs.md, tasks.md, graphify/
+│                 distill-protocol.md, conflict-policy.md, map.json
+├─ departments/   <id>/_base.md + topic files
+├─ projects/      <slug>/index.md, decisions.md, software.md, design.md, graphify/
+├─ personal/      profile.md, preferences.md
 ├─ data/          <id>/dataset.json + data.csv | data.json | data.jsonl
+│                 assets/ imported images
 ├─ tasks/         board.json, quick/notes.json, quick/attachments/ (git-ignored images)
-├─ system/        routines.json (repeating routines)
 ├─ inbox/         YYYY-MM-DD.md  (git-ignored, deleted after distillation)
 ├─ proposals/     <batch>.json, data/  (git-ignored)
 ├─ _import/       staged imports from another agent (git-ignored)
@@ -145,7 +146,7 @@ RecLastMem service  ── dashboard ── scheduler ── notifications ─�
 | Single owner | A fact lives in exactly one file; others link to it |
 | Priority | Project rule > department rule > global rule |
 | Identity | No IDs: file path + heading anchor, plus an `updated` date |
-| Size | No hard limit; distillation suggests a split around 300 lines |
+| Size | Canonical files and daily notes stay at or below 4000 lines; longer content is split into linked part files |
 | Archive | "Delete" moves to `_archived/`, never removes content |
 | Distillation | Never writes into archived files |
 
@@ -233,6 +234,39 @@ for canonical memory: the agent proposes, you approve in the dashboard.
 `project_scan` derives the slug, name, goal, stack (Node, TypeScript, PHP, Python,
 Rust, Go, .NET, Java, Ruby) and file count from the folder, saves the code path in
 machine config, and runs `graphify update` when Graphify is available.
+
+### What's new in 1.1.0
+
+- **Memory architecture v2.** A dedicated `personal/` layer, project facets,
+  one primary `department:` plus `also:` departments, `links:` frontmatter and a
+  generated `system/map.json`. A project may belong to several departments while
+  its design/software facets stay inside the project.
+- **Faster, safer imports.** The import runner sends compact bullet plans in
+  batches of six, reuses one agent session per lane, runs two planning lanes in
+  parallel, repairs malformed JSON, splits truncated groups and resumes from
+  progress. CSV/JSON become datasets and images are copied to `data/assets/`.
+- **Distill decisions that do not lose text.** Every change offers **Add on top**
+  (default), **Replace** and **Keep current**. Missing sections are created,
+  exact duplicates are skipped and stale targets no longer block a batch.
+- **Background distillation.** “Distill with agent” is a real job with live
+  output and a Stop button; it survives tab changes and closes batches that
+  produced no proposal.
+- **GitHub backup redesigned.** The token lists only private repositories; the
+  local folder is always the memory vault. Selecting a repo unlocks weekly
+  backup and the first backup button. The repository is verified through the
+  token, so the GitHub CLI is not required for pushes.
+- **Code maps.** Graphify snapshots are stored per project and shown in the Map
+  tab with community colours, file/line details and clickable connections.
+- **Data and assets.** Dataset chips keep their row counts, nested JSON cells
+  expand cleanly, and imported images have a thumbnail viewer under
+  **Data → Assets**.
+- **Hardening.** Path traversal in department/project/distill routes, command
+  injection in URL opening, and token exposure in the tray command line are
+  fixed. `npm audit` reports zero vulnerabilities.
+- **Tests and build.** 337 unit/integration tests, lint, e2e and a packaged
+  Windows build pass.
+
+Older release notes are kept below for history.
 
 ### What's new in 1.0.6
 
@@ -362,7 +396,7 @@ machine config, and runs `graphify update` when Graphify is available.
   when a newer release exists.
 - **Responsive layout** down to 600 px, visible 16 px icons, explicit button
   styles and consistent empty states.
-- **28 MCP tools**, 287 unit and integration tests, an end-to-end walkthrough,
+- **28 MCP tools**, 337 unit and integration tests, an end-to-end walkthrough,
   lint and a standalone Windows build.
 
 ---
@@ -376,7 +410,7 @@ machine config, and runs `graphify update` when Graphify is available.
 | 🪟 Windows 10/11 | DPAPI, tray and packaging are Windows-specific in v1 |
 | 🟢 Node.js 20.11+ | `node --version` |
 | 🌿 Git | History and backup |
-| 🐙 GitHub CLI | Optional; needed for the private-repo check before push |
+| 🐙 GitHub CLI | Optional; the GitHub token verifies the memory repository, so `gh` is not required for backup |
 | 🐍 Python 3.11+ and `uv` | Optional; only for Graphify code maps |
 
 ### Run from source
@@ -436,8 +470,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-autostart-exe.ps1
 
 | Command | Output |
 |---------|--------|
-| `npm run build:release` | `release/RecLastMem-v1.0.6-win-x64.zip` + `SHA256SUMS.txt` |
-| `npm run build:installer` | `release/RecLastMem-Setup-1.0.6.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
+| `npm run build:release` | `release/RecLastMem-v1.1.0-win-x64.zip` + `SHA256SUMS.txt` |
+| `npm run build:installer` | `release/RecLastMem-Setup-1.1.0.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)) |
 
 The dashboard checks GitHub Releases every six hours (cached) and **Settings → Updates**
 has **Check now**. When a newer release exists, **Download and install** fetches the
@@ -449,8 +483,8 @@ code-signed yet, so SmartScreen may warn.
 Publishing a release:
 
 ```powershell
-git tag v1.0.6
-git push origin v1.0.6
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 The tag starts the `release` workflow, which builds the executable on Windows, zips it,
@@ -524,7 +558,7 @@ The dashboard token is injected into `index.html` as a meta tag; `/api/session` 
 | `another instance is running` | Close it, or delete `%APPDATA%\RecLastMem\instance.lock` |
 | Agent cannot connect | Service running? URL matches the port? Token copied? |
 | `401` from the agent | Token rotated; copy the card again from Connect |
-| Push refused: visibility | Memory repo is not private, or `gh auth login` is missing |
+| Push refused: visibility | Select a private repository in Settings → GitHub; the token check replaces the GitHub CLI check |
 | Push refused: diverged | Pull first; force push is intentionally disabled |
 | Graphify unavailable | `uv tool install graphifyy`; the rest keeps working |
 | Data file cannot be saved | Close Excel or the editor holding the file; the dashboard reports the lock |
@@ -572,7 +606,7 @@ GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.0.6
+  📅 Last update: December 2026 &nbsp;·&nbsp; 🚀 Version: 1.1.0
 </p>
 
 <p align="center">

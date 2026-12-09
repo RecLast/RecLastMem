@@ -62,9 +62,14 @@ export function parseJsonRows(text, { format = 'json', arrayPath = '' } = {}) {
   if (items && !Array.isArray(items) && Array.isArray(items.items)) {
     items = items.items;
   }
+  // Single objects and arrays of primitives are valid datasets too. They become
+  // one row (or a value column) instead of being rejected during import.
   if (!Array.isArray(items)) {
-    throw new Error('JSON must contain an array of objects');
+    items = [items];
   }
+  items = items.map((item) =>
+    item && typeof item === 'object' && !Array.isArray(item) ? item : { value: item },
+  );
   return rowsFromObjects(items);
 }
 

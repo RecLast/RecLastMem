@@ -163,6 +163,7 @@ Read this card first. The code path lives on the local machine, never here.
             () => String(goal).trim(),
           )
         : titled;
+      const departmentList = toList(departments);
       const updated = setFrontmatterFields(withGoal, {
         type: 'index',
         scope: 'project',
@@ -170,7 +171,9 @@ Read this card first. The code path lives on the local machine, never here.
         name: String(name).trim(),
         goal: String(goal ?? '').trim(),
         status: 'active',
-        departments: toList(departments),
+        departments: departmentList,
+        department: departmentList[0] ?? '',
+        also: departmentList.slice(1),
         color: normaliseColor(color),
         repo: String(repo ?? '').trim(),
         requirements: toList(requirements),
@@ -200,6 +203,7 @@ Read this card first. The code path lives on the local machine, never here.
     },
 
     async update(slug, { name, goal, status, departments, color, repo, requirements }) {
+      validateSlug(slug);
       const index = readIndex(root, slug);
       if (!index) {
         throw new ProjectError('not-found', `project "${slug}" not found`);
@@ -212,7 +216,12 @@ Read this card first. The code path lives on the local machine, never here.
       if (name !== undefined) updates.name = String(name).trim();
       if (goal !== undefined) updates.goal = String(goal).trim();
       if (status !== undefined) updates.status = status;
-      if (departments !== undefined) updates.departments = toList(departments);
+      if (departments !== undefined) {
+        const list = toList(departments);
+        updates.departments = list;
+        updates.department = list[0] ?? '';
+        updates.also = list.slice(1);
+      }
       if (color !== undefined) updates.color = normaliseColor(color);
       if (repo !== undefined) updates.repo = String(repo).trim();
       if (requirements !== undefined) updates.requirements = toList(requirements);
@@ -230,6 +239,7 @@ Read this card first. The code path lives on the local machine, never here.
     },
 
     async archive(slug) {
+      validateSlug(slug);
       const from = path.join(root, slug);
       const to = path.join(archiveRoot, slug);
       if (!fs.existsSync(from)) {
@@ -259,6 +269,7 @@ Read this card first. The code path lives on the local machine, never here.
     },
 
     async restore(slug) {
+      validateSlug(slug);
       const from = path.join(archiveRoot, slug);
       const to = path.join(root, slug);
       if (!fs.existsSync(from)) {

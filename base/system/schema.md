@@ -13,7 +13,7 @@ updated: 2026-11-28
 ```yaml
 ---
 type: index | rules | decisions | bugs | tasks | schema | protocol | summary
-scope: global | department | project
+scope: global | department | project | personal
 owner: <department or project slug>
 status: active | draft | archived
 updated: YYYY-MM-DD
@@ -25,6 +25,10 @@ tags: []
 - `updated` changes whenever the file content changes.
 - `depends_on` holds relative paths, quoted: `"[[departments/research/_base]]"`.
 - `status: archived` means "kept for reference, do not use for new work".
+- `department` is the primary department slug for a project (for example `software`).
+- `also` lists additional department slugs that relate to a project (`[design]`).
+- `facet` names the topic inside a project (`index`, `software`, `design`, `decisions`).
+- `links` lists related canonical paths (`"[[projects/foo/index]]"`). Link, never copy.
 
 ## Identity
 
@@ -91,6 +95,17 @@ each). Do not nest deeply.
 
 ## Limits
 
-- Canonical file: 300 lines soft limit.
+- Canonical file: 4000 lines maximum. Split longer content into linked part files.
+
+## Memory levels
+
+- `system/` — global rules, schema and agent guides.
+- `departments/<slug>/` — shared how-we-work memory for a domain. Agents and bots
+  are not memory owners; keep only the knowledge they reveal, in a department
+  topic file (for example `departments/admin-management/backups.md`), never in
+  bot-named files.
+- `projects/<slug>/` — one actual product or code project.
+- `personal/` — one short, approved personal profile (`personal/profile.md`).
+  Never store an exact birth date, full address, account number, token or ID.
 - Graphify snapshot: 50 MB soft limit (configurable).
 - Manifest is generated; never edit it by hand.

@@ -85,9 +85,9 @@ export async function ensureGeneralSettings({ memoryRoot, config, saveConfig, lo
   // still the default; move it to the current 300-line split suggestion.
   const distill = settings.distill ?? {};
   const migratedDistill = { ...distill };
-  const distillChanged = distill.maxFileLines === 200;
+  const distillChanged = distill.maxFileLines === 200 || distill.maxFileLines === 300;
   if (distillChanged) {
-    migratedDistill.maxFileLines = 300;
+    migratedDistill.maxFileLines = 4000;
   }
 
   // Older settings carried a list of routine tasks; the scheduler never read
@@ -113,7 +113,7 @@ export async function ensureGeneralSettings({ memoryRoot, config, saveConfig, lo
     });
     logger?.info(
       `general settings normalised: ${migrated.language}/${migrated.theme}` +
-        (distillChanged ? '; maxFileLines -> 300' : '') +
+        (distillChanged ? '; maxFileLines -> 4000' : '') +
         (routinesChanged ? '; routine task lists removed' : ''),
     );
   }

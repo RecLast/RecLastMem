@@ -222,9 +222,13 @@ try {
     body: JSON.stringify({ decisions: { 0: 'both' } }),
   });
   check('conflict resolution completes the batch', resolved.complete === true);
+  const softwareBase = fs.readFileSync(
+    path.join(memoryRoot, 'departments', 'software', '_base.md'),
+    'utf8',
+  );
   check(
     'both decisions are kept',
-    fs.readFileSync(path.join(memoryRoot, 'departments', 'software', '_base.md'), 'utf8').includes('Conditional variant'),
+    softwareBase.includes('No secrets in code') && softwareBase.includes('Session auth reviewed'),
   );
 
   const gitStatus = await json('/api/git/status');

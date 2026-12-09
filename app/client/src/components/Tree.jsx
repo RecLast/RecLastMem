@@ -33,14 +33,22 @@ function Node({ node, depth, selected, onSelect }) {
     );
   }
 
+  const kind =
+    node.type === 'dataset'
+      ? 'set'
+      : node.type === 'data'
+        ? 'data'
+        : node.type === 'asset'
+          ? 'img'
+          : 'md';
   return (
     <button
       type="button"
       className={`tree-item ${selected === node.path ? 'active' : ''}`}
       style={{ paddingLeft: 8 + depth * 12 }}
-      onClick={() => onSelect(node.path)}
+      onClick={() => onSelect(node.path, node)}
     >
-      <span className="muted w-3 text-[10px]">md</span>
+      <span className="muted w-3 text-[10px]">{kind}</span>
       <span className="truncate">{node.name}</span>
     </button>
   );

@@ -192,6 +192,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
     },
 
     async update(id, { name, description, whenToUse, color }) {
+      validateId(id);
       const file = path.join(root, id, '_base.md');
       if (!fs.existsSync(file)) {
         throw new DepartmentError('not-found', `department "${id}" not found`);
@@ -209,6 +210,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
     },
 
     async archive(id) {
+      validateId(id);
       const from = path.join(root, id);
       const to = path.join(archiveRoot, id);
       if (!fs.existsSync(from)) {
@@ -238,6 +240,7 @@ export function createDepartmentsService({ memoryRoot, now = () => new Date() })
     },
 
     async restore(id) {
+      validateId(id);
       const from = path.join(archiveRoot, id);
       const to = path.join(root, id);
       if (!fs.existsSync(from)) {

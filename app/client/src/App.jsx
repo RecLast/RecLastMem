@@ -79,6 +79,9 @@ export default function App() {
   const [lang, setLang] = useState(localStorage.getItem('reclastmem.lang') ?? 'en');
   const [theme, setTheme] = useState(localStorage.getItem('reclastmem.theme') ?? 'dark');
   const [tree, setTree] = useState([]);
+  const [dataFocus, setDataFocus] = useState(null);
+  const [assetFocus, setAssetFocus] = useState(null);
+  const [mapTarget, setMapTarget] = useState(null);
   const [file, setFile] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState(null);
@@ -258,6 +261,25 @@ export default function App() {
     };
   }, [session, notify, t]);
 
+  async function openMemoryFolder() {
+    try {
+      await api.openFolder('memory');
+      try {
+        await navigator.clipboard.writeText(session?.memoryRoot ?? '');
+        notify(t('quick.folderOpenedCopied'), 'ok');
+      } catch {
+        notify(t('quick.folderOpened'), 'ok');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(session?.memoryRoot ?? '');
+        notify(t('quick.folderCopied'), 'info');
+      } catch {
+        notify(`${t('quick.folderFailed')}: ${session?.memoryRoot ?? ''}`, 'warn');
+      }
+    }
+  }
+
   async function openNotification(item) {
     if (!item.readAt) {
       try {
@@ -286,7 +308,24 @@ export default function App() {
   }
 
   const openFile = useCallback(
-    async (path) => {
+    async (path, node) => {
+      if (path.startsWith('data/')) {
+        if (node?.type === 'asset') {
+          setAssetFocus(path);
+          setTab('data');
+          setSidebar(false);
+          setResults(null);
+          return;
+        }
+        const parts = path.split('/');
+        if (node?.type === 'dataset' || parts.length === 2) {
+          setDataFocus(parts[1] ?? null);
+          setTab('data');
+          setSidebar(false);
+          setResults(null);
+          return;
+        }
+      }
       if (dirty && file && !(await confirmAction(t('editor.unsaved')))) {
         return;
       }
@@ -298,10 +337,15 @@ export default function App() {
         setSidebar(false);
         setResults(null);
       } catch (error) {
-        notify(error.message, 'error');
+        if (error.code === 'not-found' || /ENOENT/.test(error.message ?? '')) {
+          refreshTree().catch(() => {});
+          notify(t('editor.fileGone'), 'warn');
+        } else {
+          notify(error.message, 'error');
+        }
       }
     },
-    [dirty, file, notify, t],
+    [dirty, file, notify, refreshTree, t],
   );
 
   const saveFile = useCallback(async () => {
@@ -537,8 +581,12 @@ export default function App() {
           <div className="ml-auto shrink-0">
             <QuickMenu
               t={t}
-              onOpenFolder={() => api.openFolder('memory')}
-              onConnect={() => setTab('connect')}
+              onOpenFolder={openMemoryFolder}
+              onMcp={() => setTab('connect')}
+              onAgents={() => {
+                setSettingsTab('agents');
+                setTab('settings');
+              }}
               onDistill={() => setTab('distill')}
               onSettings={() => setTab('settings')}
             />
@@ -619,8 +667,28 @@ export default function App() {
                   />
                 )}
                 {tab === 'inbox' && <Inbox t={t} notify={notify} onOpen={openFile} />}
-                {tab === 'distill' && <Distill t={t} notify={notify} onApplied={refreshGit} />}
-                {tab === 'data' && <Data t={t} notify={notify} />}
+                {tab === 'distill' && (
+          <Distill
+            t={t}
+            notify={notify}
+            onApplied={() => {
+              refreshTree().catch(() => {});
+              refreshGit().catch(() => {});
+            }}
+          />
+        )}
+                {tab === 'data' && (
+          <Data
+            t={t}
+            notify={notify}
+            focusId={dataFocus}
+            focusAsset={assetFocus}
+            onFocusHandled={() => {
+              setDataFocus(null);
+              setAssetFocus(null);
+            }}
+          />
+        )}
                 {tab === 'board' && (
           <Board
             t={t}
@@ -631,9 +699,35 @@ export default function App() {
             }}
           />
         )}
-        {tab === 'map' && <MapView t={t} notify={notify} />}
-                {tab === 'import' && <Import t={t} notify={notify} />}
-                {tab === 'graphify' && <Graphify t={t} notify={notify} />}
+        {tab === 'map' && (
+          <MapView
+            t={t}
+            notify={notify}
+            target={mapTarget}
+            onTargetHandled={() => setMapTarget(null)}
+          />
+        )}
+                {tab === 'import' && (
+                  <Import
+                    t={t}
+                    notify={notify}
+                    onOpenAgents={() => {
+                      setSettingsTab('agents');
+                      setTab('settings');
+                    }}
+                    onOpenConnect={() => setTab('connect')}
+                  />
+                )}
+                {tab === 'graphify' && (
+          <Graphify
+            t={t}
+            notify={notify}
+            onOpenMap={(slug) => {
+              setMapTarget({ mode: 'code', slug });
+              setTab('map');
+            }}
+          />
+        )}
                 {tab === 'connect' && (
                   <Connect
                     t={t}
@@ -656,6 +750,7 @@ export default function App() {
                     onSaved={(next) => setSession({ ...session, settings: next })}
                     onTheme={applyTheme}
                     onLanguage={applyLanguage}
+                    onOpenHelp={() => setTab('help')}
                     initialTab={settingsTab}
                   />
                 )}

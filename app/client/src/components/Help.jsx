@@ -33,6 +33,8 @@ const START_STEPS = ['1', '2', '3'];
 const RECIPES = ['Project', 'Note', 'Task', 'Distill', 'Permanent', 'Import'];
 const FAQ = ['1', '2', '3', '4', '5', '6', '7', '8'];
 const TROUBLES = ['Service', 'Client', 'Tools', 'Graphify', 'Data', 'Locked'];
+const TOKEN_STEPS = ['1', '2', '3', '4'];
+const NETWORK_ROWS = ['Memory', 'Agents', 'Github', 'Graphify'];
 
 export default function Help({ t }) {
   return (
@@ -66,6 +68,49 @@ export default function Help({ t }) {
             <li>{t('help.flowGithub')}</li>
             <li>{t('help.flowAgents')}</li>
           </ul>
+        </Section>
+      </div>
+
+      <div className="card">
+        <Section title={t('help.githubTitle')} description={t('help.githubDesc')}>
+          <ol className="muted list-decimal space-y-1 pl-5 text-[11.5px] leading-relaxed">
+            {TOKEN_STEPS.map((step) => (
+              <li key={step}>{t(`help.githubStep${step}`)}</li>
+            ))}
+          </ol>
+          <p className="field-hint mt-2">{t('help.githubPermissions')}</p>
+          <a
+            className="btn btn-ghost mt-2 inline-flex"
+            href="https://github.com/settings/personal-access-tokens/new"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('help.githubTokenLink')}
+          </a>
+        </Section>
+      </div>
+
+      <div className="card">
+        <Section title={t('help.networkTitle')} description={t('help.networkDesc')}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[12px]">
+              <thead>
+                <tr className="muted border-b" style={{ borderColor: 'var(--border)' }}>
+                  <th className="py-2 pr-3 font-medium">{t('help.networkArea')}</th>
+                  <th className="py-2 font-medium">{t('help.networkNeeds')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {NETWORK_ROWS.map((row) => (
+                  <tr key={row} className="border-b last:border-0" style={{ borderColor: 'var(--border)' }}>
+                    <td className="py-2 pr-3 font-medium">{t(`help.network${row}`)}</td>
+                    <td className="muted py-2">{t(`help.network${row}Body`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="field-hint mt-2">{t('help.networkPrivacy')}</p>
         </Section>
       </div>
 

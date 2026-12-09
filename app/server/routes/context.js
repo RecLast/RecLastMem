@@ -15,8 +15,12 @@ import { createDataService } from '../data/service.js';
 import { BoardError, createBoardService } from '../board.js';
 import { IngestError, createIngestService } from '../ingest.js';
 import { QuickNoteError, createQuickNotesService } from '../quick-notes.js';
+import { AgentError } from '../agents.js';
+import { ClientHookError } from '../client-hooks.js';
 
 const TREE_SKIP = new Set(['.git', 'node_modules', '.obsidian', 'dist', 'logs']);
+const DATA_EXTENSIONS = new Set(['.csv', '.json', '.jsonl']);
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp']);
 
 // The tray helper is a separate process without the dashboard bundle, so it
 // receives the few labels it needs from the service in the active language.
@@ -50,6 +54,7 @@ export function localDate(date = new Date()) {
 
 export function buildTree(absoluteDir, root, relative = '') {
   const entries = [];
+  const inData = relative === 'data' || relative.startsWith('data/');
   for (const entry of fs.readdirSync(absoluteDir, { withFileTypes: true })) {
     if (TREE_SKIP.has(entry.name)) {
       continue;
@@ -60,6 +65,12 @@ export function buildTree(absoluteDir, root, relative = '') {
     }
     const rel = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
+      // A dataset folder is one logical item; its data.csv/dataset.json are
+      // internal files and are opened through the Data tab.
+      if (inData && fs.existsSync(path.join(absoluteDir, entry.name, 'dataset.json'))) {
+        entries.push({ name: entry.name, path: rel, type: 'dataset' });
+        continue;
+      }
       entries.push({
         name: entry.name,
         path: rel,
@@ -68,6 +79,13 @@ export function buildTree(absoluteDir, root, relative = '') {
       });
     } else if (entry.name.endsWith('.md') || entry.name === 'manifest.json') {
       entries.push({ name: entry.name, path: rel, type: 'file' });
+    } else if (inData) {
+      const extension = path.extname(entry.name).toLowerCase();
+      if (DATA_EXTENSIONS.has(extension)) {
+        entries.push({ name: entry.name, path: rel, type: 'data' });
+      } else if (IMAGE_EXTENSIONS.has(extension)) {
+        entries.push({ name: entry.name, path: rel, type: 'asset' });
+      }
     }
   }
 
@@ -108,7 +126,9 @@ export function createGuard(logger) {
         error instanceof DataError ||
         error instanceof BoardError ||
         error instanceof IngestError ||
-        error instanceof QuickNoteError
+        error instanceof QuickNoteError ||
+        error instanceof AgentError ||
+        error instanceof ClientHookError
       ) {
         return reply.code(400).send({ error: error.code, message: error.message });
       }

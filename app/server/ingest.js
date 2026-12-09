@@ -21,7 +21,20 @@ const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const TEXT_EXTENSIONS = new Set(['.md', '.txt']);
 const DATA_EXTENSIONS = new Set(['.csv', '.json', '.jsonl']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.obsidian', '.idea', '.vscode']);
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp']);
+const SKIP_DIRS = new Set([
+  '.git',
+  'node_modules',
+  '__pycache__',
+  '.obsidian',
+  '.idea',
+  '.vscode',
+  'graphify-out',
+  'release',
+  'dist',
+  '.build',
+  'vendor',
+]);
 
 function localStamp(date) {
   const pad = (value) => String(value).padStart(2, '0');
@@ -129,7 +142,9 @@ export function createIngestService({
           ? 'text'
           : DATA_EXTENSIONS.has(extension)
             ? 'data'
-            : null;
+            : IMAGE_EXTENSIONS.has(extension)
+              ? 'image'
+              : null;
         if (!kind || entry.name === 'manifest.json') {
           continue;
         }
@@ -156,7 +171,8 @@ export function createIngestService({
 
         let quarantine = false;
         let findings = [];
-        if (info.size <= 5 * 1024 * 1024) {
+        // Binary images would only produce noise in a text secret scan.
+        if (kind !== 'image' && info.size <= 5 * 1024 * 1024) {
           const buffer = await fsp.readFile(absolute);
           const decoded = decodeBuffer(buffer);
           findings = findSecrets(decoded.text);
@@ -219,6 +235,7 @@ export function createIngestService({
         files: files.length,
         text: files.filter((file) => file.kind === 'text').length,
         data: files.filter((file) => file.kind === 'data').length,
+        images: files.filter((file) => file.kind === 'image').length,
         quarantine: files.filter((file) => file.quarantine).length,
         personal: files.filter((file) => file.personal).length,
         bytes: total,
@@ -247,11 +264,30 @@ export function createIngestService({
           await fsp.readFile(path.join(root, entry.name, 'manifest.json'), 'utf8'),
           'manifest.json',
         );
+        let progress = null;
+        try {
+          const parsed = parseJson(
+            await fsp.readFile(path.join(root, entry.name, 'progress.json'), 'utf8'),
+            'progress.json',
+          );
+          const total = (manifest.files ?? []).filter((file) => !file.quarantine).length;
+          progress = {
+            done: Array.isArray(parsed.done) ? parsed.done.length : 0,
+            noChange: Array.isArray(parsed.noChange) ? parsed.noChange.length : 0,
+            failed: parsed.failed && typeof parsed.failed === 'object'
+              ? Object.keys(parsed.failed).length
+              : 0,
+            total,
+          };
+        } catch {
+          progress = null;
+        }
         batches.push({
           batch: entry.name,
           source: manifest.source,
           createdAt: manifest.createdAt,
           counts: manifest.counts,
+          progress,
         });
       } catch {
         // Ignore incomplete staging folders.
@@ -298,7 +334,7 @@ export function createIngestService({
 
   async function findSimilar(relativeTarget) {
     const base = path.basename(relativeTarget, '.md').toLowerCase();
-    const roots = ['departments', 'projects', 'system'];
+    const roots = ['departments', 'projects', 'system', 'personal'];
     for (const dir of roots) {
       const start = path.join(memoryRoot, dir);
       if (!existsSync(start)) {
@@ -341,8 +377,11 @@ export function createIngestService({
     }
 
     const relative = String(target ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
-    if (!relative.endsWith('.md') || !/^(departments|projects|system)\//.test(relative)) {
-      throw new IngestError('target must be a .md file under departments/, projects/ or system/', 'invalid-target');
+    if (!relative.endsWith('.md') || !/^(departments|projects|system|personal)\//.test(relative)) {
+      throw new IngestError(
+        'target must be a .md file under departments/, projects/, system/ or personal/',
+        'invalid-target',
+      );
     }
     const absolute = resolveInside(memoryRoot, relative);
     if (existsSync(absolute)) {
@@ -396,6 +435,33 @@ export function createIngestService({
     return dataset;
   }
 
+  /**
+   * Copies an imported image into data/assets/<batch>/<path> so markdown can
+   * reference it with a stable memory-relative path. Images are not datasets.
+   */
+  async function importImage({ batch, file }) {
+    const name = batchName(batch);
+    const current = await manifest(name);
+    const entry = current.files.find((item) => item.path === file);
+    if (!entry) {
+      throw new IngestError('file is not in this staging batch', 'file-not-found');
+    }
+    if (entry.kind !== 'image') {
+      throw new IngestError('only image files can be stored as assets', 'invalid-file');
+    }
+    const source = resolveInside(path.join(root, name), entry.path);
+    const relative = `data/assets/${name}/${entry.path.replace(/\\/g, '/')}`;
+    const target = resolveInside(memoryRoot, relative);
+    await fsp.mkdir(path.dirname(target), { recursive: true });
+    await fsp.copyFile(source, target);
+    entry.importedAsset = relative;
+    await atomicWrite(
+      path.join(root, name, 'manifest.json'),
+      `${JSON.stringify(current, null, 2)}\n`,
+    );
+    return { path: relative };
+  }
+
   async function clear(batch) {
     const name = batchName(batch);
     const source = path.join(root, name);
@@ -420,5 +486,5 @@ export function createIngestService({
     return { cleared: true, archivedTo: target };
   }
 
-  return { scan, list, manifest, agentManifest, importData, place, clear, root };
+  return { scan, list, manifest, agentManifest, importData, importImage, place, clear, root };
 }

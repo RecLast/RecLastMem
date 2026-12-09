@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
-/** Agent detection, sign-in flags and the distillation order (plan 12.3). */
+function StatusBadge({ ok, okLabel, badLabel }) {
+  return (
+    <span className="chip shrink-0" style={{ color: ok ? 'var(--ok)' : 'var(--danger)' }}>
+      {ok ? okLabel : badLabel}
+    </span>
+  );
+}
+
+/** Agent detection, real sign-in checks and the distillation order (plan 12.3). */
 export default function AgentsPanel({ t, notify }) {
   const [data, setData] = useState(null);
   const [clients, setClients] = useState([]);
@@ -26,21 +34,10 @@ export default function AgentsPanel({ t, notify }) {
       return [];
     }
     const installed = new Map(current.detected.map((agent) => [agent.key, agent]));
-    return Object.keys(current.signedIn).filter(
-      (key) => current.signedIn[key] === true && installed.get(key)?.installed === true,
-    );
-  }
-
-  async function toggleSignedIn(agent) {
-    setBusy(true);
-    try {
-      await api.setAgentSignedIn(agent.key, !data.signedIn[agent.key]);
-      await load();
-    } catch (error) {
-      notify(error.message, 'error');
-    } finally {
-      setBusy(false);
-    }
+    return Object.keys(current.signedIn).filter((key) => {
+      const agent = installed.get(key);
+      return current.signedIn[key] === true && agent?.installed === true && agent?.headless === true;
+    });
   }
 
   async function move(key, direction) {
@@ -63,7 +60,7 @@ export default function AgentsPanel({ t, notify }) {
     }
   }
 
-  async function setDefault(key) {
+  async function toggleDefault(key) {
     setBusy(true);
     try {
       await api.saveAgentOrder(orderedKeys, key);
@@ -78,17 +75,46 @@ export default function AgentsPanel({ t, notify }) {
   async function login(agent) {
     try {
       const result = await api.agentLogin(agent.key);
+      if (result.error) {
+        notify(result.message ?? result.error, 'error');
+        return;
+      }
       if (result.started) {
         notify(t('agents.loginStarted'), 'ok');
       } else if (result.docs) {
-        // No CLI login: open the vendor's sign-in page in the browser.
-        window.open(result.docs, '_blank', 'noreferrer');
-        notify(t('agents.loginBrowser'), 'info');
+        // No usable CLI: open the vendor's sign-in page in the browser.
+        try {
+          await api.openUrl(result.docs);
+          notify(t('agents.loginBrowser'), 'info');
+        } catch {
+          notify(`${t('agents.loginManual')}: ${result.docs}`, 'info');
+        }
       } else if (result.command) {
         notify(`${t('agents.loginManual')}: ${result.command}`, 'info');
       }
     } catch (error) {
       notify(error.message, 'error');
+    }
+  }
+
+  async function verify(agent) {
+    setBusy(true);
+    try {
+      const result = await api.agentVerify(agent.key);
+      if (result.error === 'not-installed') {
+        notify(t('agents.notInstalledHint'), 'warn');
+      } else if (!result.supported) {
+        notify(t('agents.verifyUnsupported'), 'info');
+      } else if (result.signedIn) {
+        notify(t('agents.verifyOk'), 'ok');
+      } else {
+        notify(t('agents.verifyFailed'), 'warn');
+      }
+      await load();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -109,20 +135,34 @@ export default function AgentsPanel({ t, notify }) {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <p className="field-hint">{t('agents.hint')}</p>
-        <button type="button" className="btn btn-ghost ml-auto h-7 text-[11px]" onClick={() => load()} disabled={busy}>
+        <button
+          type="button"
+          className="btn btn-ghost ml-auto h-7 text-[11px]"
+          onClick={() => load()}
+          disabled={busy}
+        >
           {t('agents.rescan')}
         </button>
       </div>
 
       <div className="space-y-2">
         {rows.map((agent) => {
-          const signedIn = data?.signedIn?.[agent.key] === true;
+          const verified = data?.verified?.[agent.key] === true;
+          const signedIn = verified && data?.signedIn?.[agent.key] === true;
           const orderIndex = orderedKeys.indexOf(agent.key);
           const connected = clients.some((client) =>
             String(client.name ?? client.key ?? '')
               .toLowerCase()
               .includes(agent.key),
           );
+          const loginMeta = (data?.logins ?? []).find((item) => item.key === agent.key);
+          const canVerify = loginMeta?.canVerify === true && agent.installed;
+          const agentBadLabel = !agent.installed
+            ? t('agents.agentNotInstalled')
+            : canVerify
+              ? t('agents.agentNotSignedIn')
+              : t('agents.agentUnverified');
+
           return (
             <div
               key={agent.key}
@@ -146,35 +186,55 @@ export default function AgentsPanel({ t, notify }) {
                   {agent.installed
                     ? `${t('agents.installed')}${agent.version ? ` · ${agent.version}` : ''}`
                     : t('agents.notInstalled')}
-                  {agent.headless ? '' : ` · ${t('agents.manualOnly')}`}
+                  {agent.installed && !agent.headless ? ` · ${t('agents.manualOnly')}` : ''}
                 </div>
               </div>
 
-              <label className="check shrink-0 text-[11px]">
-                <input
-                  type="checkbox"
-                  checked={signedIn}
-                  disabled={!agent.installed || busy}
-                  onChange={() => toggleSignedIn(agent)}
-                />
-                {t('agents.signedIn')}
-              </label>
+              <StatusBadge
+                ok={connected}
+                okLabel={t('agents.mcpConnected')}
+                badLabel={t('agents.mcpDisconnected')}
+              />
+              <StatusBadge
+                ok={signedIn}
+                okLabel={t('agents.agentConnected')}
+                badLabel={agentBadLabel}
+              />
 
               <button
                 type="button"
                 className="btn btn-ghost h-6 shrink-0 text-[10.5px]"
+                disabled={busy}
                 onClick={() => login(agent)}
               >
                 {t('agents.login')}
               </button>
 
-              {connected && (
-                <span className="chip shrink-0" style={{ color: 'var(--ok)' }}>
-                  {t('agents.mcpConnected')}
-                </span>
+              {canVerify && (
+                <button
+                  type="button"
+                  className="btn btn-ghost h-6 shrink-0 text-[10.5px]"
+                  disabled={busy}
+                  onClick={() => verify(agent)}
+                >
+                  {t('agents.verify')}
+                </button>
               )}
 
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ml-auto flex items-center gap-2">
+                <label className="check text-[11px]">
+                  <input
+                    type="checkbox"
+                    checked={data?.defaultKey === agent.key}
+                    disabled={orderIndex === -1 || busy}
+                    onChange={(event) => {
+                      if (event.target.checked) {
+                        toggleDefault(agent.key);
+                      }
+                    }}
+                  />
+                  {t('agents.makeDefault')}
+                </label>
                 <button
                   type="button"
                   className="btn btn-ghost h-6 w-6 p-0 text-[11px]"
@@ -193,20 +253,14 @@ export default function AgentsPanel({ t, notify }) {
                 >
                   ↓
                 </button>
-                <button
-                  type="button"
-                  className={`btn h-6 text-[10.5px] ${data?.defaultKey === agent.key ? 'btn-primary' : 'btn-ghost'}`}
-                  disabled={orderIndex === -1 || busy}
-                  onClick={() => setDefault(agent.key)}
-                >
-                  {t('agents.makeDefault')}
-                </button>
               </div>
             </div>
           );
         })}
       </div>
 
+      <p className="field-hint">{t('agents.badgeHint')}</p>
+      <p className="field-hint">{t('agents.loginHint')}</p>
       <p className="field-hint">{t('agents.orderHint')}</p>
       <p className="field-hint">{t('agents.headlessHint')}</p>
     </div>

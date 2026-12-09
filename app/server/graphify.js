@@ -12,6 +12,28 @@ const execFileAsync = promisify(execFile);
 const GRAPHIFY_PYTHON = '3.13';
 const GRAPHIFY_PACKAGE = 'graphifyy==0.9.124';
 
+function toolsRoot() {
+  if (process.env.RECLASTMEM_TOOLS_DIR) {
+    return process.env.RECLASTMEM_TOOLS_DIR;
+  }
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  return path.join(local, 'RecLastMem', 'tools');
+}
+
+function managedGraphify() {
+  return path.join(toolsRoot(), 'bin', 'graphify.exe');
+}
+
+function uvEnvironment() {
+  return {
+    ...process.env,
+    UV_PYTHON_INSTALL_DIR: path.join(toolsRoot(), 'python'),
+    UV_TOOL_DIR: path.join(toolsRoot(), 'uv-tools'),
+    UV_TOOL_BIN_DIR: path.join(toolsRoot(), 'bin'),
+    UV_CACHE_DIR: path.join(toolsRoot(), 'cache'),
+  };
+}
+
 const DEFAULT_GRAPHIFY_CANDIDATES =
   process.platform === 'win32'
     ? ['graphify', path.join(os.homedir(), '.local', 'bin', 'graphify.exe')]
@@ -19,8 +41,18 @@ const DEFAULT_GRAPHIFY_CANDIDATES =
 
 const DEFAULT_UV_CANDIDATES =
   process.platform === 'win32'
-    ? ['uv', path.join(os.homedir(), '.local', 'bin', 'uv.exe')]
-    : ['uv', path.join(os.homedir(), '.local', 'bin', 'uv')];
+    ? [
+        path.join(path.dirname(process.execPath), 'tools', 'uv.exe'),
+        path.join(process.cwd(), 'vendor', 'uv.exe'),
+        'uv',
+        path.join(os.homedir(), '.local', 'bin', 'uv.exe'),
+      ]
+    : [
+        path.join(path.dirname(process.execPath), 'tools', 'uv'),
+        path.join(process.cwd(), 'vendor', 'uv'),
+        'uv',
+        path.join(os.homedir(), '.local', 'bin', 'uv'),
+      ];
 
 export class GraphifyError extends Error {
   constructor(message, code = 'graphify-error') {
@@ -65,11 +97,12 @@ export function createGraphify({
   runCommand = execFileAsync,
   candidateCommands = DEFAULT_GRAPHIFY_CANDIDATES,
   uvCommands = DEFAULT_UV_CANDIDATES,
+  managedCommand = managedGraphify(),
 }) {
   let resolvedCommand = 'graphify';
 
   function candidates() {
-    return [...new Set([resolvedCommand, ...candidateCommands])];
+    return [...new Set([managedCommand, resolvedCommand, ...candidateCommands].filter(Boolean))];
   }
 
   function currentProjectPaths() {
@@ -178,12 +211,14 @@ export function createGraphify({
       try {
         // Pin both sides: a moving uv-managed Python path is what broke the
         // old graphify shim. Recreate the tool with an explicit Python.
+        await fsp.mkdir(toolsRoot(), { recursive: true });
         try {
           await runCommand(uv, ['python', 'install', GRAPHIFY_PYTHON], {
             encoding: 'utf8',
             windowsHide: true,
             timeout: 10 * 60_000,
             maxBuffer: 16 * 1024 * 1024,
+            env: uvEnvironment(),
           });
         } catch {
           // uv tool install can still resolve Python itself.
@@ -196,6 +231,7 @@ export function createGraphify({
             windowsHide: true,
             timeout: 10 * 60_000,
             maxBuffer: 16 * 1024 * 1024,
+            env: uvEnvironment(),
           },
         );
       } catch (error) {
@@ -215,7 +251,35 @@ export function createGraphify({
     },
 
     async detect() {
-      const [python, uv] = await Promise.all([probeCommand('python'), probeCommand('uv')]);
+      let python = await probeCommand('python');
+      if (!python) {
+        try {
+          const pythonRoot = path.join(toolsRoot(), 'python');
+          const entries = await fsp.readdir(pythonRoot, { withFileTypes: true });
+          for (const entry of entries) {
+            if (!entry.isDirectory()) {
+              continue;
+            }
+            const candidate = path.join(pythonRoot, entry.name, 'python.exe');
+            if (fs.existsSync(candidate)) {
+              python = await probeCommand(candidate);
+              if (python) {
+                break;
+              }
+            }
+          }
+        } catch {
+          // No managed Python yet.
+        }
+      }
+      let uv = null;
+      for (const command of uvCommands) {
+        const version = await probeCommand(command);
+        if (version) {
+          uv = version;
+          break;
+        }
+      }
       let graphify = null;
       for (const command of candidates()) {
         const version = await probeCommand(command);
@@ -293,6 +357,9 @@ export function createGraphify({
       const detection = await this.detect();
       const projects = [];
       for (const [slug, codePath] of Object.entries(currentProjectPaths())) {
+        if (!fs.existsSync(path.join(memoryRoot, 'projects', slug))) {
+          continue;
+        }
         const dir = snapshotDir(slug);
         const metaRaw = await readIfExists(path.join(dir, 'meta.json'));
         let meta = null;

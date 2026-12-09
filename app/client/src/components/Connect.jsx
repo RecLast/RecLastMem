@@ -59,6 +59,46 @@ function ClientCard({
   );
 }
 
+function HookRow({ t, label, description, status, busy, onInstall, onRemove }) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2"
+      style={{ borderColor: 'var(--border)' }}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium">
+          {label}
+          <span className="badge">
+            <span
+              className="dot"
+              style={{ background: status?.installed ? 'var(--ok)' : 'var(--border-strong)' }}
+            />
+            {status?.installed ? t('connect.hooks.installed') : t('connect.hooks.notInstalled')}
+          </span>
+        </div>
+        <p className="muted mt-0.5 text-[11.5px]">{description}</p>
+        {status?.settingsPath && (
+          <code className="muted block truncate font-mono text-[10.5px]">{status.settingsPath}</code>
+        )}
+        {status?.error && (
+          <p className="mt-1 text-[11px]" style={{ color: 'var(--danger)' }}>
+            {status.error}
+          </p>
+        )}
+      </div>
+      {status?.installed ? (
+        <button type="button" className="btn" disabled={busy} onClick={onRemove}>
+          {t('connect.hooks.remove')}
+        </button>
+      ) : (
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={onInstall}>
+          {t('connect.hooks.install')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Connect({ t, notify, config, online, onHelp }) {
   const port = config?.port ?? 47831;
   const endpoint = `http://127.0.0.1:${port}/mcp`;
@@ -67,13 +107,42 @@ export default function Connect({ t, notify, config, online, onHelp }) {
   const [test, setTest] = useState(null);
   const [busy, setBusy] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [hooks, setHooks] = useState(null);
+  const [hookBusy, setHookBusy] = useState('');
+
+  const loadHooks = () =>
+    api
+      .clientHooks()
+      .then((data) => setHooks(data))
+      .catch(() => setHooks(null));
 
   useEffect(() => {
     api
       .clients()
       .then((data) => setClients(data.clients ?? []))
       .catch(() => setClients([]));
+    loadHooks();
   }, []);
+
+  async function changeHook(target, action) {
+    setHookBusy(target);
+    try {
+      const result =
+        action === 'install'
+          ? await api.installClientHook(target)
+          : await api.removeClientHook(target);
+      if (result?.error) {
+        notify(result.message, 'error');
+      } else {
+        notify(t(action === 'install' ? 'connect.hooks.installDone' : 'connect.hooks.removeDone'), 'ok');
+      }
+      await loadHooks();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      setHookBusy('');
+    }
+  }
 
   async function openFolder(client) {
     try {
@@ -292,6 +361,31 @@ tool_timeout_sec = 60`}
             </button>
           }
         />
+      </div>
+
+      <div className="card">
+        <Section title={t('connect.hooks.title')} description={t('connect.hooks.body')}>
+          <div className="space-y-2">
+            <HookRow
+              t={t}
+              label="Claude Code"
+              description={t('connect.hooks.claude')}
+              status={hooks?.claude}
+              busy={hookBusy === 'claude'}
+              onInstall={() => changeHook('claude', 'install')}
+              onRemove={() => changeHook('claude', 'remove')}
+            />
+            <HookRow
+              t={t}
+              label="OpenCode"
+              description={t('connect.hooks.opencode')}
+              status={hooks?.opencode}
+              busy={hookBusy === 'opencode'}
+              onInstall={() => changeHook('opencode', 'install')}
+              onRemove={() => changeHook('opencode', 'remove')}
+            />
+          </div>
+        </Section>
       </div>
     </div>
   );

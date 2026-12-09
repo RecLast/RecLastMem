@@ -3,7 +3,7 @@ import path from 'node:path';
 import { atomicWrite, readIfExists } from './atomic.js';
 import { toPosix } from './paths.js';
 
-export const CANONICAL_DIRS = ['system', 'departments', 'projects'];
+export const CANONICAL_DIRS = ['system', 'departments', 'projects', 'personal'];
 
 export const SKIP_DIRS = new Set([
   'graphify',
@@ -105,6 +105,37 @@ export function directorySize(dir) {
   return total;
 }
 
+// Editing one file should not re-read the whole memory tree. Entries are keyed
+// by absolute path and reused while mtime and size are unchanged.
+const FILE_CACHE = new Map();
+
+function manifestFile(root, rel) {
+  const absolute = path.join(root, rel);
+  const stat = fs.statSync(absolute);
+  const cached = FILE_CACHE.get(absolute);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached.file;
+  }
+
+  const text = fs.readFileSync(absolute, 'utf8');
+  const { data, body } = parseFrontmatter(text);
+  const { title, headings } = extractHeadings(body);
+  const file = {
+    path: toPosix(rel),
+    type: data.type || 'unknown',
+    scope: data.scope || 'unknown',
+    owner: data.owner || 'unknown',
+    status: data.status || 'unknown',
+    updated: data.updated || null,
+    title: title || path.basename(rel, '.md'),
+    lines: text.split(/\r?\n/).length,
+    bytes: Buffer.byteLength(text, 'utf8'),
+    headings,
+  };
+  FILE_CACHE.set(absolute, { mtimeMs: stat.mtimeMs, size: stat.size, file });
+  return file;
+}
+
 /** Builds the manifest object. Pure read, does not write. */
 export function buildManifest(root) {
   const paths = [];
@@ -113,24 +144,7 @@ export function buildManifest(root) {
   }
   paths.sort();
 
-  const files = paths.map((rel) => {
-    const text = fs.readFileSync(path.join(root, rel), 'utf8');
-    const { data, body } = parseFrontmatter(text);
-    const { title, headings } = extractHeadings(body);
-
-    return {
-      path: toPosix(rel),
-      type: data.type || 'unknown',
-      scope: data.scope || 'unknown',
-      owner: data.owner || 'unknown',
-      status: data.status || 'unknown',
-      updated: data.updated || null,
-      title: title || path.basename(rel, '.md'),
-      lines: text.split(/\r?\n/).length,
-      bytes: Buffer.byteLength(text, 'utf8'),
-      headings,
-    };
-  });
+  const files = paths.map((rel) => manifestFile(root, rel));
 
   const projects = files
     .filter((file) => file.path.startsWith('projects/'))
@@ -187,6 +201,23 @@ export function buildManifest(root) {
 }
 
 /**
+ * Regenerates system/map.json next to the manifest. The dynamic import keeps
+ * map.js free to import this module for the shared frontmatter parser.
+ */
+async function refreshMap(root) {
+  try {
+    const { createMapService } = await import('./map.js');
+    const graph = await createMapService({ memoryRoot: root }).memoryMap();
+    await atomicWrite(
+      path.join(root, 'system', 'map.json'),
+      `${JSON.stringify(graph, null, 2)}\n`,
+    );
+  } catch {
+    // The map is a read model; a failure must not block the manifest.
+  }
+}
+
+/**
  * Builds and writes manifest.json atomically.
  * The file is only rewritten when its content changes, so repeated runs do not
  * leave the memory repository dirty just because the timestamp moved.
@@ -195,6 +226,7 @@ export async function writeManifest(root) {
   const manifest = buildManifest(root);
   const target = path.join(root, 'manifest.json');
   const existing = await readIfExists(target);
+  const mapFile = path.join(root, 'system', 'map.json');
 
   if (existing) {
     try {
@@ -205,6 +237,9 @@ export async function writeManifest(root) {
         JSON.stringify(previous.graphify) === JSON.stringify(manifest.graphify) &&
         JSON.stringify(previous.counts) === JSON.stringify(manifest.counts);
       if (same) {
+        if (!fs.existsSync(mapFile)) {
+          await refreshMap(root);
+        }
         return previous;
       }
     } catch {
@@ -213,5 +248,6 @@ export async function writeManifest(root) {
   }
 
   await atomicWrite(target, `${JSON.stringify(manifest, null, 2)}\n`);
+  await refreshMap(root);
   return manifest;
 }

@@ -62,6 +62,25 @@ test('department ids are validated and reserved names are refused', async () => 
   }
 });
 
+test('department and project ids cannot escape the memory root', async () => {
+  const { parent, root } = await setup();
+  try {
+    const departments = createDepartmentsService({ memoryRoot: root });
+    await departments.create({ id: 'video', name: 'Video' });
+    await assert.rejects(() => departments.update('../escape', {}), DepartmentError);
+    await assert.rejects(() => departments.archive('../escape'), DepartmentError);
+    await assert.rejects(() => departments.restore('../escape'), DepartmentError);
+
+    const projects = createProjectsService({ memoryRoot: root, templateDir });
+    await projects.create({ slug: 'demo', name: 'Demo' });
+    await assert.rejects(() => projects.update('../escape', {}), ProjectError);
+    await assert.rejects(() => projects.archive('../escape'), ProjectError);
+    await assert.rejects(() => projects.restore('../escape'), ProjectError);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test('archiving a department moves it and keeps it restorable', async () => {
   const { parent, root } = await setup();
   try {
@@ -117,10 +136,56 @@ test('a project is created from the template with departments', async () => {
     assert.match(index, /owner: demo/);
     assert.match(index, /name: Demo/);
     assert.match(index, /departments: \[software\]/);
+    assert.match(index, /department: software/);
+    assert.match(index, /also: \[\]/);
     assert.match(index, /status: active/);
     assert.equal(fs.existsSync(path.join(root, 'projects', 'demo', 'decisions.md')), true);
 
     const health = runHealthCheck(root);
+    assert.equal(health.summary.errors, 0);
+    assert.equal(
+      health.issues.some((issue) => issue.code === 'missing-department'),
+      false,
+      'a project with a department must not warn',
+    );
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('health ignores example links inside code spans but still reports real broken links', async () => {
+  const { parent, root } = await setup();
+  try {
+    const clean = runHealthCheck(root);
+    assert.equal(
+      clean.issues.some((issue) => issue.code === 'broken-wikilink'),
+      false,
+      'schema examples inside backticks are documentation, not links',
+    );
+
+    fs.appendFileSync(path.join(root, 'system', 'rules.md'), '\nSee [[MissingPage]].\n');
+    const broken = runHealthCheck(root);
+    assert.equal(
+      broken.issues.some(
+        (issue) => issue.code === 'broken-wikilink' && issue.file === 'system/rules.md',
+      ),
+      true,
+    );
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('health warns when a project has no primary department', async () => {
+  const { parent, root } = await setup();
+  try {
+    const projects = createProjectsService({ memoryRoot: root, templateDir });
+    await projects.create({ slug: 'lonely', name: 'Lonely' });
+    const health = runHealthCheck(root);
+    const issue = health.issues.find((entry) => entry.code === 'missing-department');
+    assert.ok(issue, 'missing department must be reported');
+    assert.equal(issue.file, 'projects/lonely/index.md');
+    assert.equal(issue.severity, 'warning');
     assert.equal(health.summary.errors, 0);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
@@ -159,6 +224,11 @@ test('archived content is hidden from the manifest and search but checked by hea
     await departments.create({ id: 'video', name: 'Video' });
     await departments.archive('video');
     await writeManifest(root);
+    assert.equal(
+      fs.existsSync(path.join(root, 'system', 'map.json')),
+      true,
+      'manifest rebuild must refresh the memory map',
+    );
 
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
     assert.equal(
@@ -181,7 +251,7 @@ test('archived content is hidden from the manifest and search but checked by hea
   }
 });
 
-test('distillation refuses to write into an archived target', async () => {
+test('distillation keeps an archived target pending instead of writing', async () => {
   const { parent, root } = await setup();
   try {
     const departments = createDepartmentsService({ memoryRoot: root });
@@ -209,7 +279,10 @@ test('distillation refuses to write into an archived target', async () => {
       }),
     );
 
-    await assert.rejects(() => engine.apply({ batch }), (error) => error.code === 'target-archived');
+    const result = await engine.apply({ batch });
+    assert.equal(result.applied, 0);
+    assert.equal(result.complete, false);
+    assert.equal(result.pending[0].reason, 'target-archived');
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }

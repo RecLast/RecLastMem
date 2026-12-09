@@ -93,6 +93,21 @@ test('deduplicates notifications and tracks unread state', async () => {
   }
 });
 
+test('clear removes every notification record', async () => {
+  const ctx = setup();
+  try {
+    await ctx.service.add({ kind: 'task-due', titleKey: 'x', bodyKey: 'y' });
+    const before = await ctx.service.list();
+    assert.ok(before.notifications.length > 0);
+    await ctx.service.clear();
+    const after = await ctx.service.list();
+    assert.equal(after.notifications.length, 0);
+    assert.equal(after.unread, 0);
+  } finally {
+    ctx.close();
+  }
+});
+
 test('the master switch and per-kind switches stop new records', async () => {
   const ctx = setup({ enabled: false });
   try {

@@ -27,9 +27,9 @@ test('detectAgents reports installed tools and never throws', async () => {
 
 test('ordering uses the login order and puts the default first', () => {
   const detected = [
-    { key: 'claude', label: 'Claude Code', installed: true },
-    { key: 'cursor', label: 'Cursor', installed: true },
-    { key: 'codex', label: 'Codex', installed: false },
+    { key: 'claude', label: 'Claude Code', installed: true, headless: true },
+    { key: 'cursor', label: 'Cursor', installed: true, headless: true },
+    { key: 'codex', label: 'Codex', installed: false, headless: false },
   ];
   const ordered = orderAgents({
     detected,
@@ -42,8 +42,8 @@ test('ordering uses the login order and puts the default first', () => {
 
 test('agents that are not signed in or not installed are left out', () => {
   const detected = [
-    { key: 'claude', label: 'Claude Code', installed: true },
-    { key: 'cursor', label: 'Cursor', installed: false },
+    { key: 'claude', label: 'Claude Code', installed: true, headless: true },
+    { key: 'cursor', label: 'Cursor', installed: false, headless: false },
   ];
   const ordered = orderAgents({
     detected,
@@ -51,6 +51,40 @@ test('agents that are not signed in or not installed are left out', () => {
     order: [],
   });
   assert.deepEqual(ordered.map((agent) => agent.key), []);
+});
+
+test('opencode runs non-interactively so tool permissions cannot block it', () => {
+  const opencode = AGENT_CATALOGUE.find((agent) => agent.key === 'opencode');
+  assert.deepEqual(opencode.args('hello'), ['run', '--auto', 'hello']);
+});
+
+test('the resolved executable path is used, not the bare command name', async () => {
+  let seen = null;
+  const exec = async (bin) => {
+    seen = bin;
+    return { stdout: 'ok' };
+  };
+  const result = await runWithAgents({
+    prompt: 'distill',
+    candidates: [{ key: 'opencode', path: 'C:\\tools\\opencode-cli.exe', headless: true }],
+    exec,
+  });
+  assert.equal(result.agent, 'opencode');
+  assert.equal(seen, 'C:\\tools\\opencode-cli.exe');
+});
+
+test('a detected agent without a headless mode is skipped', async () => {
+  const exec = async () => ({ stdout: 'ok' });
+  const result = await runWithAgents({
+    prompt: 'distill',
+    candidates: [
+      { key: 'cursor', path: 'cursor-agent.cmd', headless: false },
+      { key: 'claude', path: 'claude', headless: true },
+    ],
+    exec,
+  });
+  assert.equal(result.agent, 'claude');
+  assert.equal(result.attempts[0].skipped, 'no-headless-mode');
 });
 
 test('a rate limit moves to the next agent', async () => {

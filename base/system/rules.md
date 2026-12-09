@@ -45,24 +45,46 @@ A project rule becomes a department rule only when:
 Promotion is a distillation decision, not an automatic one.
 
 ## 7. Size limits
-There is no hard line limit for memory files. Any canonical file above 300 lines
-triggers a split suggestion; the user decides whether to split.
-Daily notes are temporary and may grow; they are removed after distillation.
+- Canonical files must stay at or below 4000 lines.
+- If a file would grow beyond 4000 lines, split it into linked part files
+  (`name-part2.md`, `name-part3.md`, ...) and keep every part under the limit.
+- Daily notes are temporary and are removed after distillation, but they also
+  stay at or below 4000 lines.
+
+## 7b. Write while working
+Write each lasting fact as soon as it is known. Do not wait for the end of the
+session. Before the client compacts or summarizes the conversation, write any
+pending decision; a summary can lose detail.
 
 ## 8. Language
-Rules and structure are written in English. Content may be written in the
-user's language. Do not translate existing content unless asked.
+- Default memory language is English, including canonical content, daily notes,
+  routine titles and notes. Do not translate existing content unless asked.
+- If the user explicitly asks for memory in another language, use that language
+  for new memory content while keeping the conversation in the user's language.
 
 ## 9. Imported memory
-A folder staged under `_import/` may be written once to a target that does not
-exist yet, with `source: import` and `importedAt` in its frontmatter. If the
-target exists, or the content looks similar to an existing file, the change is
-a proposal and waits for user approval. Imported data (CSV, JSON, JSONL) stays
-under `data/` and is changed only through the data approval flow.
+- A staged import is processed in line-budgeted batches. Each file becomes a
+  proposal; nothing is written to canonical files without user approval.
+- Imported content, routine text and notes are written in English.
+- Equivalent routines from different bots are merged into one global routine,
+  with short source names in the note.
+- If a target would exceed 4000 lines, split it into linked part files
+  (`name-part2.md`, ...). Imported data (CSV, JSON, JSONL) stays under `data/`
+  and is changed only through the data approval flow.
 
 ## 10. Working list
-Board cards and routines (their dates also appear in the calendar) and quick
-notes are not canonical memory. Agents may create, update and complete them
-during a conversation when the user asks. Missing date, repetition or project
-is clarified with one short question. Facts worth keeping are still written to
-the daily inbox and become permanent only through distillation.
+Board cards, routines and quick notes are not canonical memory. Agents may
+create, update and complete them during a conversation when the user asks.
+Missing date, repetition or project is clarified with one short question.
+Routines are global, never one routine per bot. The calendar shows only dated
+board cards, plus routines due today; it does not project routines onto future
+days. Facts worth keeping are still written to the daily inbox and become
+permanent only through distillation.
+
+## 11. Agents, departments and projects
+- CEO, GünlükBot, MailBot, İçerikBot, VideoBot and similar bots are not memory
+  owners and are not projects. Do not create agent files or bot-named targets.
+  Keep only the lasting knowledge, in the department topic it belongs to.
+- Departments describe how a domain works. Projects describe one actual product
+  or codebase. Personal facts belong in `personal/profile.md` only.
+- Do not create a project or a file for every bot or assistant.

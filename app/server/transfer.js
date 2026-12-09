@@ -23,13 +23,13 @@ const DEFAULT_LIMITS = {
   maxManifestBytes: 10 * 1024 * 1024,
 };
 
-const EXPORT_DIRS = ['system', 'departments', 'projects', 'data', 'tasks', '_archived', '.obsidian'];
-const EXPORT_FILES = ['AGENTS.md', 'CLAUDE.md'];
+const EXPORT_DIRS = ['system', 'departments', 'projects', 'personal', 'data', 'tasks', '_archived', '.obsidian'];
+const EXPORT_FILES = ['AGENTS.md', 'CLAUDE.md', 'README.md'];
 const EXPORT_SKIP_DIRS = new Set(['.git', 'node_modules', 'inbox', 'proposals', 'backups', '_import', '.trash', 'cache']);
 const EXPORT_SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
-const IMPORT_DIRS = new Set(['system', 'departments', 'projects', 'data', 'tasks', '_archived', '.obsidian']);
-const IMPORT_FILES = new Set(['AGENTS.md', 'CLAUDE.md']);
+const IMPORT_DIRS = new Set(['system', 'departments', 'projects', 'personal', 'data', 'tasks', '_archived', '.obsidian']);
+const IMPORT_FILES = new Set(['AGENTS.md', 'CLAUDE.md', 'README.md']);
 
 function localStamp(date) {
   const pad = (value) => String(value).padStart(2, '0');

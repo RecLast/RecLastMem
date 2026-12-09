@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { EmptyState, Section } from './ui.jsx';
 
-export default function Graphify({ t, notify }) {
+export default function Graphify({ t, notify, onOpenMap }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -73,6 +73,14 @@ export default function Graphify({ t, notify }) {
               {project.hasSnapshot ? t('graphify.snapshot') : t('graphify.noSnapshot')}
             </span>
             <div className="ml-auto flex gap-2">
+              <button
+                type="button"
+                className="btn"
+                disabled={!project.hasSnapshot}
+                onClick={() => onOpenMap?.(project.slug)}
+              >
+                {t('graphify.openMap')}
+              </button>
               <button
                 type="button"
                 className="btn"

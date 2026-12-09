@@ -15,7 +15,43 @@ function formatBytes(bytes) {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function Data({ t, notify }) {
+function parsedJsonCell(value) {
+  const text = String(value ?? '').trim();
+  if (!text.startsWith('{') && !text.startsWith('[')) {
+    return null;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function JsonCell({ value }) {
+  const parsed = parsedJsonCell(value);
+  if (parsed === null) {
+    return <span>{value}</span>;
+  }
+  const label = Array.isArray(parsed)
+    ? `[${parsed.length}]`
+    : `{${Object.keys(parsed).length}}`;
+  return (
+    <details className="max-w-[340px]">
+      <summary className="cursor-pointer truncate text-[11.5px]" title={String(value)}>
+        {label}
+      </summary>
+      <pre className="mt-1 max-h-40 overflow-auto rounded border p-1.5 font-mono text-[10.5px]" style={{ borderColor: 'var(--border)' }}>
+        {JSON.stringify(parsed, null, 2)}
+      </pre>
+    </details>
+  );
+}
+
+export default function Data({ t, notify, focusId = null, focusAsset = null, onFocusHandled }) {
+  const [view, setView] = useState('data');
+  const [assets, setAssets] = useState([]);
+  const [assetUrls, setAssetUrls] = useState({});
+  const [preview, setPreview] = useState(null);
   const [datasets, setDatasets] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [schema, setSchema] = useState(null);
@@ -30,6 +66,7 @@ export default function Data({ t, notify }) {
   const [deleted, setDeleted] = useState(null);
   const [proposals, setProposals] = useState([]);
   const fileRef = useRef(null);
+  const assetUrlsRef = useRef({});
 
   const refreshList = useCallback(async () => {
     const result = await api.dataList();
@@ -78,6 +115,65 @@ export default function Data({ t, notify }) {
     setDeleted(null);
     // The query is applied on submit, not on every keystroke.
   }, [activeId, loadRows, notify]);
+
+  // A data file selected in the memory tree opens its dataset here.
+  useEffect(() => {
+    if (!focusId || datasets.length === 0) {
+      return;
+    }
+    const match = datasets.find((dataset) => dataset.id === focusId);
+    if (match) {
+      setView('data');
+      selectDataset(match.id).catch((error) => notify(error.message, 'error'));
+    }
+    onFocusHandled?.();
+  }, [focusId, datasets, notify, onFocusHandled]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .dataAssets()
+      .then(async (data) => {
+        const list = data.assets ?? [];
+        if (!alive) {
+          return;
+        }
+        setAssets(list);
+        const urls = {};
+        for (const asset of list.slice(0, 200)) {
+          try {
+            const blob = await api.dataAssetBlob(asset.path);
+            if (!alive) {
+              break;
+            }
+            urls[asset.path] = URL.createObjectURL(blob);
+          } catch {
+            // A single unreadable image must not hide the rest.
+          }
+        }
+        assetUrlsRef.current = urls;
+        setAssetUrls(urls);
+      })
+      .catch((error) => notify(error.message, 'error'));
+    return () => {
+      alive = false;
+      Object.values(assetUrlsRef.current).forEach((url) => URL.revokeObjectURL(url));
+      assetUrlsRef.current = {};
+    };
+  }, [notify]);
+
+  // An image selected in the memory tree opens the Assets view and its preview.
+  useEffect(() => {
+    if (!focusAsset || assets.length === 0) {
+      return;
+    }
+    const match = assets.find((asset) => asset.path === focusAsset);
+    if (match) {
+      setView('assets');
+      setPreview(match);
+    }
+    onFocusHandled?.();
+  }, [focusAsset, assets, onFocusHandled]);
 
   async function selectDataset(id) {
     setActiveId(id);
@@ -267,6 +363,23 @@ export default function Data({ t, notify }) {
           description={t('data.intro')}
           actions={
             <>
+              <div className="mr-2 flex gap-1">
+                <button
+                  type="button"
+                  className={`btn h-7 text-[11px] ${view === 'data' ? 'btn-primary' : ''}`}
+                  onClick={() => setView('data')}
+                >
+                  {t('data.tabData')}
+                </button>
+                <button
+                  type="button"
+                  className={`btn h-7 text-[11px] ${view === 'assets' ? 'btn-primary' : ''}`}
+                  onClick={() => setView('assets')}
+                >
+                  {t('data.tabAssets')}
+                  {assets.length > 0 ? ` (${assets.length})` : ''}
+                </button>
+              </div>
               <input
                 ref={fileRef}
                 type="file"
@@ -285,7 +398,11 @@ export default function Data({ t, notify }) {
             </>
           }
         >
-          {datasets.length === 0 ? (
+          {view === 'assets' ? (
+            <p className="muted text-[12px]">
+              {t('data.assetsHint', { count: assets.length })}
+            </p>
+          ) : datasets.length === 0 ? (
             <p className="muted text-[12px]">{t('data.noDatasets')}</p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -297,7 +414,11 @@ export default function Data({ t, notify }) {
                   onClick={() => selectDataset(dataset.id)}
                 >
                   {dataset.name}
-                  <span className="muted text-[11px]">{dataset.rowCount}</span>
+                  <span
+                    className={dataset.id === activeId ? 'text-[11px] opacity-80' : 'muted text-[11px]'}
+                  >
+                    {dataset.rowCount}
+                  </span>
                 </button>
               ))}
             </div>
@@ -305,6 +426,8 @@ export default function Data({ t, notify }) {
         </Section>
       </div>
 
+      {view === 'data' && (
+        <>
       {!activeId && <EmptyState>{t('data.empty')}</EmptyState>}
 
       {activeId && schema && (
@@ -412,6 +535,10 @@ export default function Data({ t, notify }) {
                                 }
                               }}
                             />
+                          ) : parsedJsonCell(cell) ? (
+                            <div className="px-2 py-1">
+                              <JsonCell value={cell} />
+                            </div>
                           ) : (
                             <button
                               type="button"
@@ -490,6 +617,74 @@ export default function Data({ t, notify }) {
                   </div>
                 ))}
               </div>
+            )}
+          </div>
+        </div>
+      )}
+        </>
+      )}
+
+      {view === 'assets' && (
+        <div className="card">
+          <Section
+            title={t('data.assetsTitle')}
+            description={t('data.assetsHint', { count: assets.length })}
+          >
+            {assets.length === 0 ? (
+              <p className="muted text-[12px]">{t('data.assetsEmpty')}</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {assets.map((asset) => (
+                  <button
+                    key={asset.path}
+                    type="button"
+                    className="rounded-lg border p-2 text-left"
+                    style={{ borderColor: 'var(--border)' }}
+                    onClick={() => setPreview(asset)}
+                  >
+                    {assetUrls[asset.path] ? (
+                      <img
+                        src={assetUrls[asset.path]}
+                        alt={asset.name}
+                        className="h-32 w-full rounded object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-32 items-center justify-center rounded bg-[var(--panel-2)] text-[11px] muted">
+                        {asset.name}
+                      </div>
+                    )}
+                    <div className="mt-1 truncate text-[11.5px]" title={asset.path}>
+                      {asset.name}
+                    </div>
+                    <div className="muted text-[10.5px]">{formatBytes(asset.size)}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Section>
+        </div>
+      )}
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setPreview(null)}
+        >
+          <div className="card max-w-4xl p-3" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2">
+              <span className="truncate font-mono text-[11px]">{preview.path}</span>
+              <button type="button" className="btn ml-auto" onClick={() => setPreview(null)}>
+                {t('common.close')}
+              </button>
+            </div>
+            {assetUrls[preview.path] ? (
+              <img
+                src={assetUrls[preview.path]}
+                alt={preview.name}
+                className="max-h-[75vh] max-w-full rounded"
+              />
+            ) : (
+              <p className="muted text-[12px]">{preview.name}</p>
             )}
           </div>
         </div>

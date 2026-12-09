@@ -60,6 +60,20 @@ function join(lines) {
 }
 
 /** Appends content to the end of a section, before the next heading. */
+export function appendNewSection(text, heading, content) {
+  const target = String(heading ?? '').trim();
+  if (!target.startsWith('## ')) {
+    throw new MarkdownError(`section must be a level-2 heading, got "${target}"`, 'invalid-anchor');
+  }
+  const lines = splitLines(text);
+  if (findSectionRange(lines, target)) {
+    return appendToSection(text, target, content);
+  }
+  const addition = contentLines(content, target);
+  const base = String(text ?? '').replace(/\s+$/, '');
+  return `${base}\n\n${target}\n${addition.join('\n')}\n`;
+}
+
 export function appendToSection(text, anchor, content) {
   const lines = splitLines(text);
   const range = findSectionRange(lines, anchor);
@@ -85,6 +99,45 @@ export function appendToSection(text, anchor, content) {
   }
 
   return join(merged);
+}
+
+/**
+ * Replaces one conflicting line inside a section with new content. Used by
+ * "accept new" so the old sentence disappears instead of being duplicated.
+ * Returns null when the anchor or the old text is no longer present.
+ */
+export function replaceTextInSection(text, anchor, existing, content) {
+  const oldText = String(existing ?? '').trim();
+  if (!oldText) {
+    return null;
+  }
+  const lines = splitLines(text);
+  const range = findSectionRange(lines, anchor);
+  if (!range) {
+    return null;
+  }
+  const normalise = (value) =>
+    String(value ?? '')
+      .toLowerCase()
+      .replace(/^[-*]\s+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const target = normalise(oldText);
+  const body = lines.slice(range.start + 1, range.end);
+  const index = body.findIndex((line) => {
+    const value = normalise(line);
+    return value === target || value.includes(target);
+  });
+  if (index === -1) {
+    return null;
+  }
+  const addition = contentLines(content, anchor);
+  const nextBody = [...body.slice(0, index), ...addition, ...body.slice(index + 1)];
+  return join([
+    ...lines.slice(0, range.start + 1),
+    ...nextBody,
+    ...lines.slice(range.end),
+  ]);
 }
 
 /** Replaces the body of a section, keeping the heading. */

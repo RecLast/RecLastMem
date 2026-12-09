@@ -33,8 +33,15 @@ Every project lives in `projects/<slug>/`:
 
 Current project list: `manifest.json`, or call `memory_list`.
 
+## Personal — "who the user is"
+- `personal/profile.md` — short identity and background
+- `personal/preferences.md` — working style and preferences
+- Personal facts never live under `projects/` or `departments/`. Keep both files
+  short and free of exact birth dates, addresses, account numbers and IDs.
+
 ## Maintenance
 - Daily notes: `inbox/YYYY-MM-DD.md` (temporary, not committed)
 - Distillation: `system/distill-protocol.md`
 - Conflicts: `system/conflict-policy.md`
 - Schema: `system/schema.md`
+- Link map: `system/map.json` (generated after each apply; do not edit by hand)

@@ -43,9 +43,11 @@ function normaliseLink(value) {
   return String(value ?? '')
     .trim()
     .replace(/\\/g, '/')
+    .replace(/^\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/, '$1')
     .replace(/^\.?\//, '')
     .replace(/\.md$/i, '')
-    .replace(/\/+$/, '');
+    .replace(/\/+$/, '')
+    .replace(/^\/+/, '');
 }
 
 function scopeOf(rel) {
@@ -54,6 +56,9 @@ function scopeOf(rel) {
   }
   if (rel.startsWith('departments/')) {
     return 'department';
+  }
+  if (rel.startsWith('personal/')) {
+    return 'personal';
   }
   return 'global';
 }
@@ -107,6 +112,22 @@ export function createMapService({ memoryRoot, logger }) {
 
       node.links = [];
       node.depends = Array.isArray(data.depends_on) ? data.depends_on.map(normaliseLink) : [];
+      if (Array.isArray(data.links)) {
+        for (const link of data.links) {
+          node.links.push(normaliseLink(link));
+        }
+      }
+      // New model: department (primary) + also. Older projects only have the
+      // departments list, so the first entry is treated as the primary one.
+      const primary = String(data.department ?? '').trim();
+      const extra = Array.isArray(data.also) ? data.also.map(String) : [];
+      const legacy = Array.isArray(data.departments) ? data.departments.map(String) : [];
+      const departments = primary ? [primary, ...extra] : [...legacy, ...extra];
+      for (const department of departments) {
+        if (department.trim()) {
+          node.links.push(`departments/${department.trim()}/_base`);
+        }
+      }
       for (const match of body.matchAll(WIKILINK)) {
         node.links.push(normaliseLink(match[1]));
       }
@@ -201,6 +222,11 @@ export function createMapService({ memoryRoot, logger }) {
         id: idOf(node),
         label: String(node.label ?? node.name ?? node.id ?? '').slice(0, 80),
         kind: String(node.file_type ?? node.type ?? node.kind ?? ''),
+        sourceFile: String(node.source_file ?? node.file ?? node.path ?? '').slice(0, 300) || null,
+        sourceLocation: String(node.source_location ?? node.line ?? node.loc ?? '').slice(0, 40) || null,
+        community: Number.isFinite(node.community) ? node.community : null,
+        communityName: String(node.community_name ?? '').slice(0, 80) || null,
+        typePath: String(node.metadata?.type_path ?? '').slice(0, 120) || null,
       }));
     const ids = new Set(nodes.map((node) => node.id));
     const edges = [];
@@ -210,7 +236,12 @@ export function createMapService({ memoryRoot, logger }) {
       if (!ids.has(from) || !ids.has(to) || from === to) {
         continue;
       }
-      edges.push({ id: `${from}->${to}`, from, to });
+      edges.push({
+        id: `${from}->${to}`,
+        from,
+        to,
+        relation: String(edge.relation ?? edge.label ?? '').slice(0, 60) || null,
+      });
       if (edges.length >= MAX_EDGES) {
         break;
       }

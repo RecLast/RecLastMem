@@ -151,6 +151,32 @@ test('tool errors come back as isError results, not crashes', async () => {
   }
 });
 
+test('proposal ids use the highest number so gaps do not collide', async () => {
+  const ctx = await setup();
+  try {
+    fs.mkdirSync(path.join(ctx.root, 'proposals'), { recursive: true });
+    fs.writeFileSync(path.join(ctx.root, 'proposals', '2026-11-28-001.json'), '{}');
+    fs.writeFileSync(path.join(ctx.root, 'proposals', '2026-11-28-003.json'), '{}');
+    const proposed = await ctx.client.callTool({
+      name: 'memory_propose',
+      arguments: {
+        changes: [
+          {
+            action: 'append',
+            target: 'projects/demo/index.md',
+            content: '- Another fact.',
+            sources: ['inbox/2026-11-28.md#09:15'],
+          },
+        ],
+      },
+    });
+    assert.equal(proposed.isError, undefined);
+    assert.equal(JSON.parse(proposed.content[0].text).batch, '2026-11-28-004');
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('memory_propose stores a proposal and inbox_pending sees it', async () => {
   const ctx = await setup();
   try {

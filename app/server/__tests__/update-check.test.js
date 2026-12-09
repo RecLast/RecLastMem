@@ -39,6 +39,38 @@ const realRelease = {
   ],
 };
 
+test('an old cache from another version is ignored', async () => {
+  const { dir, file } = tempFile();
+  try {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        current: '1.0.0',
+        latest: '1.2.0',
+        updateAvailable: true,
+        checkedAt: new Date().toISOString(),
+      }),
+      'utf8',
+    );
+    let calls = 0;
+    const checker = createUpdateChecker({
+      currentVersion: '1.1.0',
+      cacheFile: file,
+      fetchImpl: async () => {
+        calls += 1;
+        return { ok: true, status: 200, json: async () => realRelease };
+      },
+    });
+
+    const result = await checker.check();
+    assert.equal(calls, 1, 'a cache from another current version must be ignored');
+    assert.equal(result.current, '1.1.0');
+    assert.notEqual(result.cached, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('detects a newer release', async () => {
   const { dir, file } = tempFile();
   try {

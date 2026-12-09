@@ -8,7 +8,7 @@
   "distill": {
     "autoApply": "conflicts-only",
     "confirmConflicts": true,
-    "maxFileLines": 300
+    "maxFileLines": 4000
   },
   "inbox": {
     "agentLabels": ["opencode", "cursor", "antigravity", "codex", "claude", "other"]

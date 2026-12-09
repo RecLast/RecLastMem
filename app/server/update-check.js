@@ -56,6 +56,7 @@ export function createUpdateChecker({
       const fresh =
         cached &&
         !force &&
+        cached.current === currentVersion &&
         now().getTime() - new Date(cached.checkedAt).getTime() < ttlMs;
 
       if (fresh) {

@@ -163,6 +163,12 @@ export function createNotificationsService({
     return { read: records.length };
   }
 
+  async function clear() {
+    cache = [];
+    await write();
+    return { cleared: true };
+  }
+
   async function forTray() {
     const config = settings();
     if (!config.enabled || !config.trayBalloon || isQuiet(config, now())) {
@@ -322,6 +328,7 @@ export function createNotificationsService({
     add,
     check,
     list,
+    clear,
     markRead,
     markAllRead,
     forTray,

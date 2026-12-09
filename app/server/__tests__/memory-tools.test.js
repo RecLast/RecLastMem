@@ -178,11 +178,11 @@ test('log rejects an unknown kind', async () => {
   }
 });
 
-test('read returns a chunk on a line boundary and pages with offset', async () => {
+test('read returns full small files and pages larger ones by 4000 lines', async () => {
   const root = await setupRoot();
   try {
     const service = serviceFor(root);
-    const lines = Array.from({ length: 400 }, (_, index) => `- line ${index} with some padding text`);
+    const lines = Array.from({ length: 4100 }, (_, index) => `- line ${index} with some padding text`);
     const body = `${frontmatter('decisions', 'demo')}\n# Decisions\n\n## Long\n${lines.join('\n')}\n`;
     fs.writeFileSync(path.join(root, 'projects', 'demo', 'decisions.md'), body, 'utf8');
     await writeManifest(root);
@@ -192,7 +192,7 @@ test('read returns a chunk on a line boundary and pages with offset', async () =
     let calls = 0;
     for (;;) {
       const chunk = await service.read({ path: 'projects/demo/decisions.md', offset });
-      assert.ok(chunk.content.length <= 4000);
+      assert.ok(chunk.lineEnd - chunk.lineStart + 1 <= 4000);
       rebuilt += chunk.content;
       calls += 1;
       if (!chunk.truncated) {

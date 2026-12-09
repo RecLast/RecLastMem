@@ -51,7 +51,11 @@ namespace RecLastMem.Desktop
             port = ArgInt(args, "--port", 47831);
             servicePid = ArgInt(args, "--service-pid", 0);
             memoryRoot = ArgString(args, "--memory-root", "");
-            token = ArgString(args, "--token", "");
+            token = Environment.GetEnvironmentVariable("RECLASTMEM_TRAY_TOKEN");
+            if (string.IsNullOrEmpty(token))
+            {
+                token = ArgString(args, "--token", "");
+            }
             configDir = ServiceControl.ConfigDirectory();
             baseUrl = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
 

@@ -16,6 +16,7 @@ import { registerMapRoutes } from './routes/map.js';
 import { registerLocationRoutes } from './routes/locations.js';
 import { registerGithubRoutes } from './routes/github.js';
 import { registerAgentRoutes } from './routes/agents.js';
+import { registerClientHookRoutes } from './routes/hooks.js';
 
 // Token and Host checks run in app.js (onRequest) before any route here.
 export function registerApiRoutes(app, ctx) {
@@ -38,4 +39,5 @@ export function registerApiRoutes(app, ctx) {
   registerLocationRoutes(app, context);
   registerGithubRoutes(app, context);
   registerAgentRoutes(app, context);
+  registerClientHookRoutes(app, context);
 }

@@ -40,10 +40,12 @@ Source: "..\release\RecLastMem\*"; DestDir: "{app}"; Flags: recursesubdirs creat
 [Icons]
 Name: "{group}\RecLastMem"; Filename: "{app}\RecLastMem.exe"; WorkingDir: "{app}"
 Name: "{group}\RecLastMem ayarları (klasör)"; Filename: "{app}"
-Name: "{userstartup}\RecLastMem"; Filename: "{app}\RecLastMem.exe"; Parameters: "--silent"; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\RecLastMem.exe"; Description: "Start RecLastMem now"; Flags: postinstall nowait skipifsilent
+
+[UninstallDelete]
+Type: files; Name: "{userstartup}\RecLastMem.lnk"
 
 [UninstallRun]
 Filename: "{app}\RecLastMem.exe"; Parameters: "--stop"; Flags: runhidden; RunOnceId: "StopRecLastMem"

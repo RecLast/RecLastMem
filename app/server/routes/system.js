@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite } from '../atomic.js';
 import { parseJson } from '../json.js';
+import { pickFolder } from '../native-open.js';
 import { generateToken } from '../api-token.js';
 import { assertAdoptable, assertEmptyTarget, copyMemory, validateTarget } from '../relocate.js';
 import { TRAY_STRINGS } from './context.js';
@@ -169,6 +170,30 @@ export function registerSystemRoutes(app, c) {
         restartRequired: true,
         warning,
       };
+    }),
+  );
+
+  app.post(
+    '/api/system/open-url',
+    guard(async (request) => {
+      const url = String(request.body?.url ?? '');
+      if (!/^https?:\/\//i.test(url)) {
+        return { error: 'invalid-url', message: 'only http(s) URLs are allowed' };
+      }
+      await state.openExternal(url, 'uri');
+      return { opened: url };
+    }),
+  );
+
+  app.post(
+    '/api/system/pick-folder',
+    guard(async (request) => {
+      const title = String(request.body?.title ?? '').trim().slice(0, 120);
+      try {
+        return await pickFolder(title ? { title } : {});
+      } catch (error) {
+        return { error: 'picker-failed', message: error.message };
+      }
     }),
   );
 

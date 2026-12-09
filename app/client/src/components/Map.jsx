@@ -4,19 +4,73 @@ import { Section } from './ui.jsx';
 
 const WIDTH = 1000;
 const HEIGHT = 680;
+const CODE_COLORS = [
+  '#6b95ff',
+  '#3ddc84',
+  '#f0b354',
+  '#ff6f6f',
+  '#c792ea',
+  '#4dd0e1',
+  '#f78fb3',
+  '#a3e635',
+  '#fb923c',
+  '#38bdf8',
+];
+
 const SCOPE_COLOR = {
   global: 'var(--accent)',
   department: 'var(--warn)',
   project: 'var(--ok)',
+  personal: 'var(--muted)',
 };
+
+function clusterOf(node) {
+  const rel = String(node.path ?? '');
+  if (rel.startsWith('departments/')) {
+    const slug = rel.split('/')[1] ?? 'departments';
+    return { key: `departments/${slug}`, label: slug, scope: 'department' };
+  }
+  if (rel.startsWith('projects/')) {
+    const slug = rel.split('/')[1] ?? 'projects';
+    return { key: `projects/${slug}`, label: slug, scope: 'project' };
+  }
+  if (rel.startsWith('personal/')) {
+    return { key: 'personal', label: 'personal', scope: 'personal' };
+  }
+  return { key: 'system', label: 'system', scope: 'global' };
+}
 
 /**
  * Deterministic force layout: no dependency, a few hundred nodes at most.
- * Repulsion keeps clusters apart, springs pull linked files together.
+ * Repulsion keeps clusters apart, springs pull linked files together, and a
+ * weak pull toward the owning department/project keeps its files grouped.
  */
 function layout(nodes, edges) {
   const positions = new Map();
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const groupKeys = [...new Set(nodes.map((node) => node.clusterKey).filter(Boolean))];
+  const groupCenters = new Map();
+  groupKeys.forEach((key, index) => {
+    const angle = (index / Math.max(1, groupKeys.length)) * Math.PI * 2;
+    const radius = groupKeys.length === 1 ? 0 : Math.min(250, 150 + groupKeys.length * 10);
+    groupCenters.set(key, {
+      x: WIDTH / 2 + Math.cos(angle) * radius,
+      y: HEIGHT / 2 + Math.sin(angle) * radius,
+    });
+  });
+  const groupCounts = new Map();
   nodes.forEach((node, index) => {
+    const center = groupCenters.get(node.clusterKey);
+    if (center) {
+      const slot = groupCounts.get(node.clusterKey) ?? 0;
+      groupCounts.set(node.clusterKey, slot + 1);
+      const angle = slot * 2.4;
+      positions.set(node.id, {
+        x: center.x + Math.cos(angle) * 34,
+        y: center.y + Math.sin(angle) * 34,
+      });
+      return;
+    }
     const angle = (index / Math.max(1, nodes.length)) * Math.PI * 2;
     const radius = node.scope === 'global' ? 70 : node.scope === 'department' ? 200 : 300;
     positions.set(node.id, {
@@ -65,6 +119,11 @@ function layout(nodes, edges) {
     }
     for (const id of ids) {
       const point = positions.get(id);
+      const center = groupCenters.get(byId.get(id)?.clusterKey);
+      if (center) {
+        point.x += (center.x - point.x) * 0.02 * alpha;
+        point.y += (center.y - point.y) * 0.02 * alpha;
+      }
       point.x += (WIDTH / 2 - point.x) * 0.004;
       point.y += (HEIGHT / 2 - point.y) * 0.004;
       point.x = Math.max(30, Math.min(WIDTH - 30, point.x));
@@ -90,12 +149,12 @@ function layout(nodes, edges) {
   return positions;
 }
 
-export default function MapView({ t, notify }) {
+export default function MapView({ t, notify, target = null, onTargetHandled }) {
   const [mode, setMode] = useState('memory');
   const [memory, setMemory] = useState({ nodes: [], edges: [] });
   const [projects, setProjects] = useState([]);
   const [slug, setSlug] = useState('');
-  const [code, setCode] = useState({ nodes: [], edges: [] });
+  const [code, setCode] = useState({ nodes: [], edges: [], truncated: false });
   const [selected, setSelected] = useState(null);
   const [content, setContent] = useState('');
   const [scopes, setScopes] = useState({ global: true, department: true, project: true });
@@ -113,6 +172,17 @@ export default function MapView({ t, notify }) {
   useEffect(() => {
     loadMemory();
   }, [loadMemory]);
+
+  useEffect(() => {
+    if (!target) {
+      return;
+    }
+    setMode(target.mode ?? 'memory');
+    if (target.slug) {
+      setSlug(target.slug);
+    }
+    onTargetHandled?.();
+  }, [target, onTargetHandled]);
 
   useEffect(() => {
     api
@@ -133,14 +203,32 @@ export default function MapView({ t, notify }) {
     }
     api
       .mapCode(slug)
-      .then((data) => setCode({ nodes: data.nodes ?? [], edges: data.edges ?? [] }))
+      .then((data) =>
+        setCode({
+          nodes: data.nodes ?? [],
+          edges: data.edges ?? [],
+          truncated: data.truncated === true,
+        }),
+      )
       .catch((error) => notify(error.message, 'error'));
   }, [mode, slug, notify]);
 
-  const visibleNodes = useMemo(
-    () => (mode === 'memory' ? memory.nodes.filter((node) => scopes[node.scope]) : code.nodes),
-    [mode, memory.nodes, code.nodes, scopes],
-  );
+  const visibleNodes = useMemo(() => {
+    if (mode !== 'memory') {
+      return code.nodes;
+    }
+    return memory.nodes
+      .filter((node) => scopes[node.scope])
+      .map((node) => {
+        const cluster = clusterOf(node);
+        return {
+          ...node,
+          clusterKey: cluster.key,
+          clusterLabel: cluster.label,
+          clusterScope: cluster.scope,
+        };
+      });
+  }, [mode, memory.nodes, code.nodes, scopes]);
   const visibleEdges = useMemo(() => {
     const ids = new Set(visibleNodes.map((node) => node.id));
     const source = mode === 'memory' ? memory.edges : code.edges;
@@ -151,6 +239,59 @@ export default function MapView({ t, notify }) {
     () => layout(visibleNodes, visibleEdges),
     [visibleNodes, visibleEdges],
   );
+
+  const selectedNeighbors = useMemo(() => {
+    if (mode !== 'code' || !selected) {
+      return [];
+    }
+    const ids = new Set();
+    for (const edge of code.edges) {
+      if (edge.from === selected.id) {
+        ids.add(edge.to);
+      }
+      if (edge.to === selected.id) {
+        ids.add(edge.from);
+      }
+    }
+    return [...ids]
+      .map((id) => code.nodes.find((node) => node.id === id))
+      .filter(Boolean)
+      .slice(0, 20);
+  }, [mode, selected, code.edges, code.nodes]);
+
+  const clusters = useMemo(() => {
+    if (mode !== 'memory') {
+      return [];
+    }
+    const groups = new Map();
+    for (const node of visibleNodes) {
+      const point = positions.get(node.id);
+      if (!point) {
+        continue;
+      }
+      const group = groups.get(node.clusterKey) ?? {
+        key: node.clusterKey,
+        label: node.clusterLabel,
+        scope: node.clusterScope,
+        minX: point.x,
+        maxX: point.x,
+        minY: point.y,
+        maxY: point.y,
+      };
+      group.minX = Math.min(group.minX, point.x);
+      group.maxX = Math.max(group.maxX, point.x);
+      group.minY = Math.min(group.minY, point.y);
+      group.maxY = Math.max(group.maxY, point.y);
+      groups.set(node.clusterKey, group);
+    }
+    return [...groups.values()].map((group) => ({
+      ...group,
+      x: Math.max(4, group.minX - 24),
+      y: Math.max(4, group.minY - 28),
+      width: Math.max(64, group.maxX - group.minX + 48),
+      height: Math.max(46, group.maxY - group.minY + 46),
+    }));
+  }, [mode, visibleNodes, positions]);
 
   async function openNode(node) {
     setSelected(node);
@@ -218,6 +359,11 @@ export default function MapView({ t, notify }) {
               )}
             </>
           )}
+          {mode === 'code' && code.truncated && (
+            <span className="chip" style={{ color: 'var(--warn)' }}>
+              {t('map.truncated')}
+            </span>
+          )}
           <span className="muted ml-auto">
             {visibleNodes.length} {t('map.nodes')} · {visibleEdges.length} {t('map.edges')}
           </span>
@@ -263,6 +409,30 @@ export default function MapView({ t, notify }) {
             }}
           >
             <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+            {clusters.map((cluster) => (
+              <g key={`cluster-${cluster.key}`} pointerEvents="none">
+                <rect
+                  x={cluster.x}
+                  y={cluster.y}
+                  width={cluster.width}
+                  height={cluster.height}
+                  rx={16}
+                  fill="color-mix(in srgb, var(--panel-2) 55%, transparent)"
+                  stroke={SCOPE_COLOR[cluster.scope] ?? 'var(--border-strong)'}
+                  strokeOpacity={0.45}
+                  strokeDasharray="4 5"
+                />
+                <text
+                  x={cluster.x + 10}
+                  y={cluster.y + 15}
+                  fontSize={10.5}
+                  fill="var(--muted)"
+                  style={{ letterSpacing: '0.05em', textTransform: 'uppercase' }}
+                >
+                  {cluster.label}
+                </text>
+              </g>
+            ))}
             {visibleEdges.map((edge) => {
               const a = positions.get(edge.from);
               const b = positions.get(edge.to);
@@ -288,7 +458,9 @@ export default function MapView({ t, notify }) {
                 return null;
               }
               const colour =
-                mode === 'memory' ? SCOPE_COLOR[node.scope] ?? 'var(--accent)' : 'var(--accent)';
+                mode === 'memory'
+                  ? SCOPE_COLOR[node.scope] ?? 'var(--accent)'
+                  : CODE_COLORS[Math.abs(Number(node.community) || 0) % CODE_COLORS.length];
               const isSelected = selected?.id === node.id;
               return (
                 <g
@@ -326,11 +498,44 @@ export default function MapView({ t, notify }) {
             {selected && (
               <>
                 <div className="text-[12px] font-medium">{selected.label}</div>
-                <div className="muted font-mono text-[10.5px]">{selected.path ?? selected.kind ?? ''}</div>
+                <div className="muted font-mono text-[10.5px]">
+                  {mode === 'memory'
+                    ? selected.path ?? selected.kind ?? ''
+                    : selected.sourceFile
+                      ? `${selected.sourceFile}${selected.sourceLocation ? ` ${selected.sourceLocation}` : ''}`
+                      : selected.id}
+                </div>
                 {mode === 'memory' && (
                   <div className="muted text-[10.5px]">
                     {t(`map.scope.${selected.scope}`)} · {selected.type}
                   </div>
+                )}
+                {mode === 'code' && (
+                  <>
+                    <div className="muted text-[10.5px]">
+                      {selected.kind || 'code'}
+                      {selected.typePath ? ` · ${selected.typePath}` : ''}
+                    </div>
+                    {selected.communityName && (
+                      <div className="muted text-[10.5px]">{selected.communityName}</div>
+                    )}
+                    <div className="mt-2 text-[11px] font-medium">
+                      {t('map.connections')} ({selectedNeighbors.length})
+                    </div>
+                    <div className="space-y-1">
+                      {selectedNeighbors.map((neighbor) => (
+                        <button
+                          key={neighbor.id}
+                          type="button"
+                          className="block w-full truncate rounded px-1.5 py-1 text-left text-[10.5px] hover:bg-[var(--panel-2)]"
+                          title={neighbor.sourceFile ?? neighbor.id}
+                          onClick={() => setSelected(neighbor)}
+                        >
+                          {neighbor.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
                 {content && (
                   <pre className="max-h-[240px] overflow-auto whitespace-pre-wrap rounded border p-2 text-[10.5px]" style={{ borderColor: 'var(--border)' }}>

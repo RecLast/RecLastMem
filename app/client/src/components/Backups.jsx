@@ -72,6 +72,7 @@ export default function Backups({ t, notify }) {
         >
           {tab === 'local' && (
             <div className="space-y-2">
+              <p className="field-hint">{t('backups.resetHint')}</p>
               {commits.length === 0 && <p className="muted text-[12px]">{t('backups.noCommits')}</p>}
               {commits.map((commit) => (
                 <button

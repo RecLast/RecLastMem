@@ -1,0 +1,14 @@
+---
+description: RecLastMem persistent memory rules
+alwaysApply: true
+---
+
+# RecLastMem
+
+When this folder is the user's RecLastMem memory, read `AGENTS.md` and follow it.
+
+- Log lasting facts with the `memory_log` MCP tool as they happen.
+- Before context compaction, write anything still pending.
+- Never write `system/`, `departments/`, `projects/` or `personal/` directly.
+- Memory content and routines are English; keep the conversation in the user's language.
+- Never log chat, secrets, tokens or exact personal data.

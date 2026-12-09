@@ -19,9 +19,12 @@ export function registerMemoryRoutes(app, c) {
 
   app.get(
     '/api/file',
-    guard(async (request) => {
+    guard(async (request, reply) => {
       const rel = String(request.query?.path ?? '');
       const absolute = resolveInside(memoryRoot, rel);
+      if (!fs.existsSync(absolute)) {
+        return reply.code(404).send({ error: 'not-found', message: 'file no longer exists' });
+      }
       const stat = await fsp.stat(absolute);
       if (stat.isDirectory()) {
         throw new PathViolationError('path is a directory');

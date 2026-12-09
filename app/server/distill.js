@@ -4,10 +4,12 @@ import { readIfExists } from './atomic.js';
 import { parseJson } from './json.js';
 import { acquireInstanceLock } from './lock.js';
 import {
+  appendNewSection,
   appendToSection,
   ensureFrontmatter,
   findSectionRange,
   replaceSection,
+  replaceTextInSection,
   setUpdatedDate,
   splitLines,
 } from './markdown.js';
@@ -24,6 +26,15 @@ export class DistillError extends Error {
 }
 
 const BATCH_FILE = /^(\d{4}-\d{2}-\d{2})-(\d{3})\.md$/;
+const BATCH_ID = /^\d{4}-\d{2}-\d{2}-\d{3}$/;
+
+function requireBatch(batch) {
+  const value = String(batch ?? '');
+  if (!BATCH_ID.test(value)) {
+    throw new DistillError(`invalid batch id: ${value}`, 'invalid-batch');
+  }
+  return value;
+}
 
 /** True when every meaningful line of `block` already exists as a line. */
 function sameText(haystack, block) {
@@ -48,6 +59,38 @@ function sameText(haystack, block) {
   return lines.every((line) => existing.has(line));
 }
 
+
+/** Body of a composed file without frontmatter and the H1 title. */
+function bodyOf(text) {
+  let value = String(text ?? '');
+  if (value.startsWith('---')) {
+    const end = value.indexOf('\n---', 3);
+    if (end !== -1) {
+      value = value.slice(end + 4);
+    }
+  }
+  return value.replace(/^\s*#\s+.*$/m, '').trim();
+}
+
+function scopeOwner(key) {
+  if (key.startsWith('projects/')) {
+    return { scope: 'project', owner: key.split('/')[1] };
+  }
+  if (key.startsWith('departments/')) {
+    return { scope: 'department', owner: key.split('/')[1] };
+  }
+  if (key.startsWith('personal/')) {
+    return { scope: 'personal', owner: 'personal' };
+  }
+  return { scope: 'global', owner: 'global' };
+}
+
+function sectionBase(key, section, date) {
+  const { scope, owner } = scopeOwner(key);
+  const title =
+    String(section ?? '').replace(/^##\s*/, '').trim() || path.basename(key, '.md');
+  return ensureFrontmatter(`# ${title}\n`, { type: 'summary', scope, owner, date });
+}
 
 function localDate(date = new Date()) {
   const year = date.getFullYear();
@@ -92,6 +135,74 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
       .map((match) => Number(match[2]));
     const next = used.length > 0 ? Math.max(...used) + 1 : 1;
     return `${date}-${String(next).padStart(3, '0')}.md`;
+  }
+
+  /**
+   * Writes a canonical file and, when it exceeds the line limit, splits it
+   * into linked part files instead of silently growing one huge file.
+   */
+  async function writeWithParts({ key, content, date, touched }) {
+    const limit = Math.max(100, Number(settings?.distill?.maxFileLines) || 4000);
+    const lines = splitLines(content);
+    if (lines.length <= limit) {
+      await store.write(key, content);
+      touched.add(key);
+      return [key];
+    }
+
+    const ext = path.extname(key) || '.md';
+    const base = key.endsWith(ext) ? key.slice(0, -ext.length) : key;
+    // Leave room for the continuation link and part frontmatter.
+    const chunkLimit = Math.max(100, limit - 10);
+    const chunkCount = Math.ceil(lines.length / chunkLimit);
+    const partKeys = [key];
+    for (let index = 1; index < chunkCount; index += 1) {
+      let candidate = `${base}-part${index + 1}${ext}`;
+      let suffix = 2;
+      while (fs.existsSync(path.join(memoryRoot, candidate))) {
+        candidate = `${base}-part${index + 1}-${suffix}${ext}`;
+        suffix += 1;
+      }
+      partKeys.push(candidate);
+    }
+
+    const scope = key.startsWith('projects/')
+      ? 'project'
+      : key.startsWith('departments/')
+        ? 'department'
+        : key.startsWith('personal/')
+          ? 'personal'
+          : 'global';
+    const owner =
+      key.startsWith('projects/') || key.startsWith('departments/')
+        ? key.split('/')[1]
+        : key.startsWith('personal/')
+          ? 'personal'
+          : 'global';
+    const written = [];
+
+    for (let index = 0; index < chunkCount; index += 1) {
+      let text = lines.slice(index * chunkLimit, (index + 1) * chunkLimit).join('\n');
+      if (index > 0) {
+        text = ensureFrontmatter(`> Part ${index + 1} of [[${key}]]\n\n${text}`, {
+          type: 'summary',
+          scope,
+          owner,
+          date,
+        });
+      }
+      if (index < chunkCount - 1) {
+        text = `${text.trimEnd()}\n\n> Continued in [[${partKeys[index + 1]}]]\n`;
+      }
+      text = setUpdatedDate(text, date);
+      await store.write(partKeys[index], text);
+      written.push(partKeys[index]);
+    }
+
+    for (const part of written) {
+      touched.add(part);
+    }
+    return written;
   }
 
   return {
@@ -175,6 +286,7 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
     },
 
     async readBatch({ batch }) {
+      requireBatch(batch);
       const file = `inbox/processing/${batch}.md`;
       const content = await readIfExists(path.join(memoryRoot, file));
       if (content === null) {
@@ -184,6 +296,7 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
     },
 
     async readProposal({ batch }) {
+      requireBatch(batch);
       const file = `proposals/${batch}.json`;
       const content = await readIfExists(path.join(memoryRoot, file));
       if (content === null) {
@@ -198,6 +311,7 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
      * Conflicts and, in ask-all mode, plain changes without a decision stay pending.
      */
     async apply({ batch, decisions = {}, safeOnly = false }) {
+      requireBatch(batch);
       return withLock(async () => {
         const proposalPath = `proposals/${batch}.json`;
         const raw = await readIfExists(path.join(memoryRoot, proposalPath));
@@ -212,13 +326,21 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
 
         const date = localDate(now());
         const cache = new Map();
-        const plan = [];
+        let plan = [];
         const pending = [];
         const skipped = [];
 
         for (const [index, change] of proposal.changes.entries()) {
           const decision = decisions[index];
           const isConflict = Boolean(change.conflict);
+
+          // "skip" is a no-op record from the agent (for example an import
+          // trace that was already in canonical memory). It never needs a
+          // decision and must not keep the batch open.
+          if (change.action === 'skip') {
+            skipped.push({ index, target: change.target });
+            continue;
+          }
 
           if (isConflict && !decision) {
             pending.push({ index, reason: 'conflict', conflict: change.conflict, target: change.target });
@@ -228,7 +350,7 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
             pending.push({ index, reason: 'confirmation-required', target: change.target });
             continue;
           }
-          if (decision === 'skip' || decision === 'keep_existing') {
+          if (decision === 'skip' || decision === 'keep_existing' || decision === 'keep') {
             skipped.push({ index, target: change.target });
             continue;
           }
@@ -246,11 +368,15 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           }
 
           const effective =
-            decision === 'accept_new' || decision === 'both'
-              ? decision
-              : change.action === 'skip'
-                ? 'skip'
-                : 'apply';
+            decision === 'replace'
+              ? 'replace'
+              : decision === 'accept_new'
+                ? 'accept_new'
+                : decision === 'both' || decision === 'append'
+                  ? 'append'
+                  : change.action === 'skip'
+                    ? 'skip'
+                    : 'apply';
 
           if (effective === 'skip') {
             skipped.push({ index, target: change.target });
@@ -258,17 +384,17 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           }
 
           if (change.target.includes('/_archived/')) {
-            throw new DistillError(
-              `${change.target} is archived; restore it before writing`,
-              'target-archived',
-            );
+            pending.push({ index, reason: 'target-archived', target: change.target });
+            continue;
           }
 
           const target = resolveInside(memoryRoot, change.target);
           plan.push({ index, change, effective, target });
         }
 
-        // Validate the whole plan before writing anything.
+        // Validate the whole plan before writing anything. A stale target does
+        // not abort the batch: the change waits, or a missing section target is
+        // created, and every other change still applies.
         for (const item of plan) {
           const key = item.change.target;
           if (!cache.has(key)) {
@@ -277,27 +403,63 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           const current = cache.get(key);
 
           if (item.change.action === 'create') {
-            if (current !== null) {
-              throw new DistillError(
-                `${key} already exists; use replace_section or append`,
-                'target-exists',
-              );
+            if (current === null) {
+              continue;
             }
+            // The same content may already be in the file from an earlier
+            // import; never ask the user to approve an exact duplicate.
+            if (sameText(current, bodyOf(item.change.content))) {
+              item.blocked = true;
+              skipped.push({ index: item.index, target: key, reason: 'duplicate' });
+              continue;
+            }
+            item.blocked = true;
+            pending.push({ index: item.index, reason: 'target-exists', target: key });
             continue;
           }
           if (current === null) {
-            throw new DistillError(`${key} does not exist; use create`, 'target-missing');
+            const section = String(item.change.section ?? '').trim();
+            const anchor = String(item.change.anchor ?? '').trim();
+            if (
+              (item.change.action === 'append_section' && section.startsWith('## ')) ||
+              ((item.change.action === 'append' || item.change.action === 'replace_section') &&
+                anchor.startsWith('## '))
+            ) {
+              item.createMissing = true;
+              continue;
+            }
+            item.blocked = true;
+            pending.push({ index: item.index, reason: 'target-missing', target: key });
+            continue;
           }
-          if (item.change.action !== 'append' && item.change.action !== 'replace_section') {
-            throw new DistillError(`unknown action: ${item.change.action}`, 'invalid-action');
+          if (
+            item.change.action !== 'append' &&
+            item.change.action !== 'append_section' &&
+            item.change.action !== 'replace_section'
+          ) {
+            item.blocked = true;
+            pending.push({ index: item.index, reason: 'invalid-action', target: key });
+            continue;
+          }
+          if (item.change.action === 'append_section') {
+            if (!String(item.change.section ?? '').trim().startsWith('## ')) {
+              item.blocked = true;
+              pending.push({ index: item.index, reason: 'missing-anchor', target: key });
+            }
+            continue;
           }
           if (!item.change.anchor) {
-            throw new DistillError(`${key} needs an anchor for ${item.change.action}`, 'missing-anchor');
+            item.blocked = true;
+            pending.push({ index: item.index, reason: 'missing-anchor', target: key });
+            continue;
           }
           if (!findSectionRange(splitLines(current), item.change.anchor)) {
-            throw new DistillError(`${key}: anchor not found: ${item.change.anchor}`, 'anchor-not-found');
+            // Imported notes often target a heading that does not exist yet.
+            // Treat it as a new section instead of blocking the whole batch.
+            item.missingAnchor = true;
           }
         }
+        plan = plan.filter((item) => !item.blocked);
 
         // Duplicate guard: never append text the file already contains. This is
         // the second half of the "write once" rule (plan 1.9).
@@ -322,31 +484,51 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
           let next;
 
           if (item.change.action === 'create') {
-            const scope = key.startsWith('projects/')
-              ? 'project'
-              : key.startsWith('departments/')
-                ? 'department'
-                : 'global';
-            const owner = key.startsWith('projects/') || key.startsWith('departments/')
-              ? key.split('/')[1]
-              : 'global';
+            const { scope, owner } = scopeOwner(key);
             next = ensureFrontmatter(item.change.content, { type: 'summary', scope, owner, date });
-          } else if (item.effective === 'both') {
-            next = appendToSection(
-              current,
-              item.change.anchor,
-              `**Conditional variant**\n${item.change.content}`,
-            );
+          } else if (item.change.action === 'append_section') {
+            const base = current ?? sectionBase(key, item.change.section, date);
+            const sectionExists = findSectionRange(splitLines(base), item.change.section);
+            next =
+              item.effective === 'replace' && sectionExists
+                ? replaceSection(base, item.change.section, item.change.content)
+                : appendNewSection(base, item.change.section, item.change.content);
           } else if (item.change.action === 'replace_section') {
-            next = replaceSection(current, item.change.anchor, item.change.content);
+            const base = current ?? sectionBase(key, item.change.anchor, date);
+            const missing = !current || item.missingAnchor;
+            next = missing
+              ? appendNewSection(base, item.change.anchor, item.change.content)
+              : item.effective === 'append'
+                ? appendToSection(base, item.change.anchor, item.change.content)
+                : replaceSection(base, item.change.anchor, item.change.content);
+          } else if (item.effective === 'replace' || item.effective === 'accept_new') {
+            // Replace the conflicting text when there is one; otherwise replace
+            // the whole section. Fall back to a new section when the heading or
+            // the file is not present yet, and to append if the old text vanished.
+            const base = current ?? sectionBase(key, item.change.anchor, date);
+            const missing = !current || item.missingAnchor;
+            const replaced = missing
+              ? appendNewSection(base, item.change.anchor, item.change.content)
+              : item.change.conflict?.existing
+                ? replaceTextInSection(
+                    base,
+                    item.change.anchor,
+                    item.change.conflict.existing,
+                    item.change.content,
+                  )
+                : replaceSection(base, item.change.anchor, item.change.content);
+            next = replaced ?? appendNewSection(base, item.change.anchor, item.change.content);
           } else {
-            next = appendToSection(current, item.change.anchor, item.change.content);
+            const base = current ?? sectionBase(key, item.change.anchor, date);
+            const missing = !current || item.missingAnchor;
+            next = missing
+              ? appendNewSection(base, item.change.anchor, item.change.content)
+              : appendToSection(base, item.change.anchor, item.change.content);
           }
 
           const withDate = setUpdatedDate(next, date);
-          await store.write(key, withDate);
+          await writeWithParts({ key, content: withDate, date, touched });
           cache.set(key, withDate);
-          touched.add(key);
         }
 
         const manifest = await writeManifest(memoryRoot);
@@ -370,25 +552,35 @@ export function createDistillEngine({ memoryRoot, settings = {}, logger, now = (
       });
     },
 
-    /** Returns a batch to the inbox without applying anything. */
+    /** Returns a frozen batch to the inbox, or discards an import proposal. */
     async cancel({ batch }) {
+      requireBatch(batch);
       return withLock(async () => {
         const processingFile = `inbox/processing/${batch}.md`;
+        const proposalFile = `proposals/${batch}.json`;
         const content = await readIfExists(path.join(memoryRoot, processingFile));
-        if (content === null) {
+        const proposal = await readIfExists(path.join(memoryRoot, proposalFile));
+        if (content === null && proposal === null) {
           throw new DistillError(`batch not found: ${batch}`, 'batch-not-found');
         }
 
-        const date = batch.slice(0, 10);
-        const target = `inbox/${date}.md`;
-        const existing = (await readIfExists(path.join(memoryRoot, target))) ?? '';
-        const merged = existing.trim().length > 0 ? `${existing.trimEnd()}\n\n${content.trimEnd()}\n` : content;
+        let restoredTo = null;
+        if (content !== null) {
+          const date = batch.slice(0, 10);
+          restoredTo = `inbox/${date}.md`;
+          const existing = (await readIfExists(path.join(memoryRoot, restoredTo))) ?? '';
+          const merged =
+            existing.trim().length > 0
+              ? `${existing.trimEnd()}\n\n${content.trimEnd()}\n`
+              : content;
+          await store.write(restoredTo, merged);
+          await store.remove(processingFile);
+        }
+        if (proposal !== null) {
+          await store.remove(proposalFile);
+        }
 
-        await store.write(target, merged);
-        await store.remove(processingFile);
-        await store.remove(`proposals/${batch}.json`);
-
-        return { batch, restoredTo: target };
+        return { batch, restoredTo, proposal: proposal !== null };
       });
     },
   };

@@ -49,6 +49,12 @@ fs.mkdirSync(buildDir, { recursive: true });
 fs.rmSync(releaseDir, { recursive: true, force: true });
 fs.mkdirSync(releaseDir, { recursive: true });
 
+step('Preparing bundled uv');
+execFileSync(process.execPath, [path.join(repoRoot, 'scripts', 'fetch-uv.mjs')], {
+  cwd: repoRoot,
+  stdio: 'inherit',
+});
+
 step('Bundling the server with esbuild');
 execFileSync(
   process.execPath,
@@ -134,6 +140,11 @@ fs.copyFileSync(
 for (const file of ['config.example.json', 'package.json', 'README.md', 'LICENSE']) {
   fs.copyFileSync(path.join(repoRoot, file), path.join(releaseDir, file));
 }
+fs.mkdirSync(path.join(releaseDir, 'tools'), { recursive: true });
+fs.copyFileSync(
+  path.join(repoRoot, 'vendor', 'uv.exe'),
+  path.join(releaseDir, 'tools', 'uv.exe'),
+);
 
 step('Building the desktop helpers');
 execFileSync(

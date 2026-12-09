@@ -59,6 +59,17 @@ test('parses JSON arrays and JSONL objects', () => {
   assert.deepEqual(jsonl.rows[1], ['b', '["x"]']);
 });
 
+test('parses single JSON objects and primitive arrays as one-column datasets', () => {
+  const object = parseJsonRows('{"series":{"a":1},"updated":"x"}');
+  assert.deepEqual(object.columns, ['series', 'updated']);
+  assert.equal(object.rows.length, 1);
+  assert.equal(object.rows[0][0], '{"a":1}');
+
+  const primitives = parseJsonRows('[1,2,3]');
+  assert.deepEqual(primitives.columns, ['value']);
+  assert.deepEqual(primitives.rows, [['1'], ['2'], ['3']]);
+});
+
 test('creates, pages, edits, archives and restores a CSV dataset', async () => {
   const root = tempRoot();
   try {

@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,7 +66,7 @@ test('ensureGeneralSettings keeps existing values', async () => {
   }
 });
 
-test('ensureGeneralSettings upgrades the old 200-line default', async () => {
+test('ensureGeneralSettings upgrades the old line default', async () => {
   const { parent, root } = await tempRoot();
   try {
     writeSettings(root, {
@@ -84,13 +84,13 @@ test('ensureGeneralSettings upgrades the old 200-line default', async () => {
       saveConfig: () => {},
     });
 
-    assert.equal(settings.distill.maxFileLines, 300);
+    assert.equal(settings.distill.maxFileLines, 4000);
     assert.equal(settings.distill.autoApply, 'conflicts-only');
     assert.equal(settings.routines.daily.tasks, undefined);
     assert.equal(settings.routines.daily.time, '03:00');
     assert.equal(settings.routines.weekly.day, 'sunday');
     const stored = readSettings(root);
-    assert.equal(stored.distill.maxFileLines, 300);
+    assert.equal(stored.distill.maxFileLines, 4000);
     assert.equal(stored.routines.daily.tasks, undefined);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });

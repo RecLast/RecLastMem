@@ -19,29 +19,72 @@ export class ToolError extends Error {
 const AGENTS = new Set(['opencode', 'cursor', 'antigravity', 'codex', 'claude', 'other']);
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const BATCH_PATTERN = /^\d{4}-\d{2}-\d{2}-\d{3}$/;
-const ACTIONS = new Set(['append', 'replace_section', 'create', 'skip']);
+const ACTIONS = new Set(['append', 'append_section', 'replace_section', 'create', 'skip']);
 const MAX_SEARCH_RESULTS = 20;
-const MAX_TEXT_LENGTH = 20_000;
-// Read tools return at most this much text per call; callers page with offset.
-const READ_CHUNK = 4000;
+// 4000 LINES is the product limit. The byte cap is only a safety net.
+const MAX_TEXT_LINES = 4000;
+const MAX_TEXT_BYTES = 8 * 1024 * 1024;
+const READ_CHUNK_LINES = 4000;
 
-/** Cuts a chunk on a line boundary so nothing is lost or split mid-line. */
-function readChunk(content, offset = 0) {
-  const total = String(content ?? '').length;
-  const start = Math.max(0, Math.min(Number(offset) || 0, total));
-  let end = Math.min(total, start + READ_CHUNK);
-  if (end < total) {
-    const newline = content.lastIndexOf('\n', end);
-    if (newline > start) {
-      end = newline + 1;
-    }
+function countLines(value) {
+  const text = String(value ?? '');
+  if (text.length === 0) {
+    return 0;
   }
+  return text.split(/\r?\n/).length;
+}
+
+function assertTextSize(value, label) {
+  const text = String(value ?? '');
+  if (text.length > MAX_TEXT_BYTES) {
+    throw new ToolError(`${label} is larger than the safe byte cap`, 'input-too-large');
+  }
+  if (countLines(text) > MAX_TEXT_LINES) {
+    throw new ToolError(
+      `${label} is longer than ${MAX_TEXT_LINES} lines; split it into part files first`,
+      'input-too-large',
+    );
+  }
+}
+
+/**
+ * Reads up to 4000 lines per call. `offset` and `nextOffset` are character
+ * offsets so existing clients keep working, but the chunk boundary is counted
+ * in lines, not characters. Files up to 4000 lines always arrive in one call.
+ */
+function readChunk(content, offset = 0) {
+  const text = String(content ?? '');
+  const totalChars = text.length;
+  const lines = text.split(/\r?\n/);
+  const totalLines = lines.length;
+  const clamped = Math.max(0, Math.min(Number(offset) || 0, totalChars));
+
+  let startLine = 0;
+  let charAtLine = 0;
+  while (startLine < lines.length && charAtLine + lines[startLine].length + 1 <= clamped) {
+    charAtLine += lines[startLine].length + 1;
+    startLine += 1;
+  }
+  const startChar = charAtLine;
+  const endLine = Math.min(totalLines, startLine + READ_CHUNK_LINES);
+  let endChar = totalChars;
+  if (endLine < totalLines) {
+    endChar = 0;
+    for (let index = 0; index < endLine; index += 1) {
+      endChar += lines[index].length + 1;
+    }
+    endChar = Math.min(endChar, totalChars);
+  }
+
   return {
-    content: content.slice(start, end),
-    offset: start,
-    totalChars: total,
-    truncated: end < total,
-    nextOffset: end < total ? end : null,
+    content: text.slice(startChar, endChar),
+    offset: startChar,
+    totalChars,
+    totalLines,
+    lineStart: startLine + 1,
+    lineEnd: endLine,
+    truncated: endLine < totalLines,
+    nextOffset: endLine < totalLines ? endChar : null,
   };
 }
 // Kinds describe what the entry is. board/routine/note are traces of working
@@ -289,9 +332,7 @@ export function createMemoryService({ memoryRoot, logger, boardService, now = ()
       if (body.length === 0) {
         throw new ToolError('text is required', 'invalid-input');
       }
-      if (body.length > MAX_TEXT_LENGTH) {
-        throw new ToolError(`text is longer than ${MAX_TEXT_LENGTH} characters`, 'input-too-large');
-      }
+      assertTextSize(body, 'memory_log text');
       if (!LOG_KINDS.has(kind)) {
         throw new ToolError(`kind must be one of ${[...LOG_KINDS].join(', ')}`, 'invalid-kind');
       }
@@ -438,8 +479,15 @@ export function createMemoryService({ memoryRoot, logger, boardService, now = ()
         if (change.action !== 'skip' && content.trim().length === 0) {
           throw new ToolError(`${label}.content is required for action ${change.action}`, 'invalid-change');
         }
-        if (content.length > MAX_TEXT_LENGTH) {
-          throw new ToolError(`${label}.content is too large`, 'input-too-large');
+        assertTextSize(content, `${label}.content`);
+        if (
+          change.action === 'append_section' &&
+          (typeof change.section !== 'string' || !change.section.trim().startsWith('## '))
+        ) {
+          throw new ToolError(
+            `${label}.section must be a level-2 heading like "## Heading"`,
+            'invalid-change',
+          );
         }
         assertNoSecrets(content, `${label}.content`);
 
@@ -458,10 +506,22 @@ export function createMemoryService({ memoryRoot, logger, boardService, now = ()
           action: change.action,
           target: change.target,
           anchor: typeof change.anchor === 'string' ? change.anchor : null,
+          section: typeof change.section === 'string' ? change.section : null,
           content,
           reason: String(change.reason ?? ''),
           sources,
           conflict,
+          scope: typeof change.scope === 'string' ? change.scope : null,
+          department: typeof change.department === 'string' ? change.department : null,
+          facet: typeof change.facet === 'string' ? change.facet : null,
+          possibleDuplicate:
+            change.possibleDuplicate === true || change.possible_duplicate === true,
+          scopeQuestion:
+            typeof change.scopeQuestion === 'string'
+              ? change.scopeQuestion
+              : typeof change.scope_question === 'string'
+                ? change.scope_question
+                : null,
         };
       });
 
@@ -469,12 +529,15 @@ export function createMemoryService({ memoryRoot, logger, boardService, now = ()
       if (batchId === undefined || batchId === null || batchId === '') {
         const date = localDate(now());
         const prefix = `${date}-`;
-        const existing = fs.existsSync(path.join(memoryRoot, 'proposals'))
+        const numbers = fs.existsSync(path.join(memoryRoot, 'proposals'))
           ? fs
               .readdirSync(path.join(memoryRoot, 'proposals'))
-              .filter((name) => name.startsWith(prefix) && name.endsWith('.json')).length
-          : 0;
-        batchId = `${prefix}${String(existing + 1).padStart(3, '0')}`;
+              .filter((name) => name.startsWith(prefix) && name.endsWith('.json'))
+              .map((name) => Number.parseInt(name.slice(prefix.length), 10))
+              .filter((value) => Number.isFinite(value))
+          : [];
+        const next = (numbers.length > 0 ? Math.max(...numbers) : 0) + 1;
+        batchId = `${prefix}${String(next).padStart(3, '0')}`;
       }
 
       if (!BATCH_PATTERN.test(batchId)) {
